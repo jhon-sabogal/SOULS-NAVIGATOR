@@ -6,6 +6,9 @@ export interface MovementInput {
   /** Dirección en el plano del mundo, longitud entre 0 y 1. */
   direction: Vector3;
   isRunning: boolean;
+  /** 1 = velocidad normal; menos al atacar o hacer parry, 0 si no puede moverse. */
+  speedMultiplier: number;
+  canTurn: boolean;
   /** Punto al que mirar con lock-on, o null para mirar hacia donde se camina. */
   faceTarget: Vector3 | null;
 }
@@ -43,7 +46,7 @@ export class PlayerMovement {
 
   private moveHorizontally(dt: number, input: MovementInput): void {
     const cfg = GameConfig.player;
-    const speed = input.isRunning ? cfg.runSpeed : cfg.walkSpeed;
+    const speed = (input.isRunning ? cfg.runSpeed : cfg.walkSpeed) * input.speedMultiplier;
     Vector3.LerpToRef(
       this.velocity,
       input.direction.scale(speed),
@@ -71,6 +74,7 @@ export class PlayerMovement {
   }
 
   private updateRotation(dt: number, input: MovementInput): void {
+    if (!input.canTurn) return;
     let x = input.direction.x;
     let z = input.direction.z;
 
@@ -89,7 +93,7 @@ export class PlayerMovement {
     );
   }
 
-  private respawn(): void {
+  public respawn(): void {
     this.collider.position.copyFrom(this.spawnPoint);
     this.velocity.setAll(0);
     this.verticalSpeed = 0;

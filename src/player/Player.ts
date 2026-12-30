@@ -8,15 +8,28 @@ import {
   TransformNode,
   Vector3,
 } from "@babylonjs/core";
+import { WeaponRig } from "@/combat/WeaponRig";
 import { GameConfig } from "@/core/GameConfig";
+import { PlayerCombat } from "./PlayerCombat";
 import { PlayerMovement, type MovementInput } from "./PlayerMovement";
+import { PlayerStats } from "./PlayerStats";
+
+const HIT_GLOW = new Color3(0.7, 0.1, 0.1);
+
+export type PlayerInput = Pick<MovementInput, "direction" | "isRunning" | "faceTarget">;
 
 /**
  * Jugador: colisionador invisible con origen en los pies y un modelo provisional que rota sobre él.
  */
 export class Player {
   public readonly movement: PlayerMovement;
+  public readonly stats = new PlayerStats();
+  public readonly combat = new PlayerCombat(this.stats);
   private readonly collider: Mesh;
+  private readonly model: TransformNode;
+  private readonly weapon: WeaponRig;
+  private readonly bodyMaterial: StandardMaterial;
+  private hitFlashTime = 0;
 
   constructor(scene: Scene, shadowGenerator: ShadowGenerator, spawnPoint: Vector3) {
     const { height, radius } = GameConfig.player;
@@ -26,8 +39,17 @@ export class Player {
     this.collider.ellipsoid = new Vector3(radius, height / 2, radius);
     this.collider.ellipsoidOffset = new Vector3(0, height / 2, 0);
 
-    const model = this.createPlaceholderModel(scene, shadowGenerator);
-    this.movement = new PlayerMovement(this.collider, model, spawnPoint);
+    this.bodyMaterial = new StandardMaterial("playerBodyMat", scene);
+    this.bodyMaterial.diffuseColor = new Color3(0.27, 0.45, 0.62);
+    this.bodyMaterial.specularColor = new Color3(0.15, 0.15, 0.18);
+
+    this.model = this.createPlaceholderModel(scene, shadowGenerator);
+    this.weapon = new WeaponRig("playerWeapon", scene, shadowGenerator, this.model, {
+      pivotY: height * 0.6,
+      length: 1.5,
+      color: new Color3(0.7, 0.72, 0.76),
+    });
+    this.movement = new PlayerMovement(this.collider, this.model, spawnPoint);
   }
 
   /** Posición de los pies. */
@@ -35,8 +57,40 @@ export class Player {
     return this.collider.position;
   }
 
-  public update(dt: number, input: MovementInput): void {
-    this.movement.update(dt, input);
+  /** Rotación Y hacia la que mira. */
+  public get facing(): number {
+    return this.model.rotation.y;
+  }
+
+  public update(dt: number, input: PlayerInput): void {
+    const { combat } = this;
+    combat.update(dt);
+    this.movement.update(dt, {
+      ...input,
+      isRunning: input.isRunning && !combat.isBusy,
+      speedMultiplier: combat.speedMultiplier,
+      canTurn: combat.canTurn,
+    });
+    this.weapon.update(combat.attack, combat.parry.isWindowOpen);
+
+    this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
+    if (this.hitFlashTime > 0) this.bodyMaterial.emissiveColor.copyFrom(HIT_GLOW);
+    else this.bodyMaterial.emissiveColor.set(0, 0, 0);
+  }
+
+  /** Reacción a un golpe recibido; el daño ya se ha aplicado. */
+  public onHit(): void {
+    this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
+    this.combat.stagger();
+    // Caído de lado como muerte provisional, hasta tener animación.
+    if (this.stats.health.isDead) this.model.rotation.x = -Math.PI / 2;
+  }
+
+  public respawn(): void {
+    this.stats.reset();
+    this.combat.reset();
+    this.movement.respawn();
+    this.model.rotation.x = 0;
   }
 
   private createPlaceholderModel(scene: Scene, shadowGenerator: ShadowGenerator): TransformNode {
@@ -44,17 +98,13 @@ export class Player {
     const model = new TransformNode("playerModel", scene);
     model.parent = this.collider;
 
-    const bodyMaterial = new StandardMaterial("playerBodyMat", scene);
-    bodyMaterial.diffuseColor = new Color3(0.27, 0.45, 0.62);
-    bodyMaterial.specularColor = new Color3(0.15, 0.15, 0.18);
-
     const visorMaterial = new StandardMaterial("playerVisorMat", scene);
     visorMaterial.diffuseColor = new Color3(0.95, 0.8, 0.45);
     visorMaterial.emissiveColor = new Color3(0.35, 0.27, 0.1);
 
     const body = MeshBuilder.CreateCapsule("playerBody", { height, radius, tessellation: 16 }, scene);
     body.position.y = height / 2;
-    body.material = bodyMaterial;
+    body.material = this.bodyMaterial;
 
     // El visor marca hacia dónde mira el personaje (+Z local).
     const visor = MeshBuilder.CreateBox(

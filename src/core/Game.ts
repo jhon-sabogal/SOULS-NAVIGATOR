@@ -1,8 +1,12 @@
 import { Engine } from "@babylonjs/core";
 import { CameraController } from "@/camera/CameraController";
 import { LockOnSystem } from "@/camera/LockOnSystem";
+import { CombatSystem, type CombatEvent } from "@/combat/CombatSystem";
+import { Enemy } from "@/enemies/Enemy";
+import { TRAINING_ENEMY_PATTERN } from "@/enemies/TrainingEnemyAttacks";
 import { InputManager } from "@/input/InputManager";
 import { Player } from "@/player/Player";
+import { HUD } from "@/ui/HUD";
 import { GameConfig } from "./GameConfig";
 import { SceneManager } from "./SceneManager";
 import { TimeController } from "./TimeController";
@@ -17,6 +21,10 @@ export class Game {
   private readonly player: Player;
   private readonly cameraController: CameraController;
   private readonly lockOn: LockOnSystem;
+  private readonly enemy: Enemy;
+  private readonly combat: CombatSystem;
+  private readonly hud = new HUD();
+  private respawnTimer = 0;
   private readonly timeController = new TimeController();
   private readonly onResize: () => void;
 
@@ -29,6 +37,14 @@ export class Game {
     this.player = new Player(scene, shadowGenerator, arena.spawnPoint);
     this.cameraController = new CameraController(scene, this.player.position, arena.obstacles);
     this.lockOn = new LockOnSystem(scene);
+    this.enemy = new Enemy(
+      "trainingEnemy",
+      scene,
+      shadowGenerator,
+      arena.enemySpawnPoint,
+      TRAINING_ENEMY_PATTERN,
+    );
+    this.combat = new CombatSystem(this.player, [this.enemy], this.handleCombatEvent);
 
     this.onResize = () => this.engine.resize();
     window.addEventListener("resize", this.onResize);
@@ -73,10 +89,11 @@ export class Game {
 
   /** `dt` respeta el hitstop; `rawDelta` es tiempo real, para que la cámara nunca se congele. */
   private update(dt: number, rawDelta: number): void {
-    const { input, player, cameraController, lockOn } = this;
+    const { input, player, enemy, cameraController, lockOn } = this;
+    const { health, stamina } = player.stats;
 
     if (input.wasButtonPressed(1)) {
-      lockOn.toggleLock(player.position, this.sceneManager.arena.lockOnTargets);
+      lockOn.toggleLock(player.position, enemy.health.isDead ? [] : [enemy.body]);
     }
     lockOn.update(player.position);
     const lockTarget = lockOn.getTargetPosition();
@@ -87,17 +104,62 @@ export class Game {
       player.position,
       lockTarget,
     );
+    if (input.wasButtonPressed(0)) player.combat.request("light");
+    if (input.wasButtonPressed(2)) player.combat.request("heavy");
+    if (input.wasKeyPressed("KeyQ")) player.combat.request("parry");
+
     player.update(dt, {
       direction: cameraController.toWorldDirection(input.getMoveAxis()),
       isRunning: input.isRunning(),
       faceTarget: lockTarget,
     });
+    enemy.update(dt, health.isDead ? null : player.position);
+    this.combat.update();
+    this.updateRespawn(dt);
+
     cameraController.follow(rawDelta, player.position);
+    this.hud.update(rawDelta, health, stamina, enemy.health);
 
     input.endFrame();
   }
 
+  private readonly handleCombatEvent = (event: CombatEvent): void => {
+    const { hud } = this;
+    switch (event) {
+      case "parrySuccess":
+        hud.showMessage("¡Parry!", "#8fd8ff", GameConfig.combat.vulnerableSeconds);
+        break;
+      case "parryFailed":
+        hud.showMessage("Parry fallido", "#d8a08a");
+        break;
+      case "unparryableHit":
+        hud.showMessage("Ese ataque no admite parry", "#ff6b5e", 1.5);
+        break;
+      case "enemyCriticalHit":
+        hud.showMessage("Golpe crítico", "#ffd98a");
+        break;
+      case "enemyDied":
+        hud.showMessage("Enemigo derrotado", "#ffd98a", GameConfig.combat.respawnSeconds);
+        this.respawnTimer = GameConfig.combat.respawnSeconds;
+        break;
+      case "playerDied":
+        hud.showMessage("Has muerto", "#c23b3b", GameConfig.combat.respawnSeconds);
+        this.respawnTimer = GameConfig.combat.respawnSeconds;
+        break;
+    }
+  };
+
+  /** Reinicio provisional para poder seguir practicando; la muerte real llega en la etapa 6. */
+  private updateRespawn(dt: number): void {
+    if (this.respawnTimer <= 0) return;
+    this.respawnTimer -= dt;
+    if (this.respawnTimer > 0) return;
+    if (this.player.stats.health.isDead) this.player.respawn();
+    this.enemy.respawn();
+  }
+
   public dispose(): void {
+    this.hud.dispose();
     window.removeEventListener("resize", this.onResize);
     this.input.dispose();
     this.cameraController.dispose();

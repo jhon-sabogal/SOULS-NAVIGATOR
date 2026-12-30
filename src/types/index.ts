@@ -6,6 +6,8 @@ export type GameState = "menu" | "playing" | "paused" | "dead";
 
 export interface DamageInfo {
   amount: number;
+  /** Factor sobre el daño base; 1 si se omite. */
+  multiplier?: number;
   isParryable: boolean;
   sourceId: string;
   knockback?: number;

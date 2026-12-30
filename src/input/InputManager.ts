@@ -4,7 +4,9 @@
  */
 export class InputManager {
   private readonly keys = new Set<string>();
+  private readonly pressedKeys = new Set<string>();
   private readonly pressedButtons = new Set<number>();
+  private pointerLockFailed = false;
   private lookX = 0;
   private lookY = 0;
   private wheel = 0;
@@ -14,12 +16,15 @@ export class InputManager {
     window.addEventListener("keyup", this.handleKeyUp);
     window.addEventListener("blur", this.handleBlur);
     window.addEventListener("mousemove", this.handleMouseMove);
+    document.addEventListener("pointerlockchange", this.handlePointerLockChange);
+    document.addEventListener("pointerlockerror", this.handlePointerLockError);
     canvas.addEventListener("mousedown", this.handleMouseDown);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (!event.repeat) this.pressedKeys.add(event.code);
     this.keys.add(event.code);
   };
 
@@ -35,12 +40,23 @@ export class InputManager {
   private readonly handleMouseDown = (event: MouseEvent): void => {
     // Evita el autodesplazamiento del navegador con el botón central.
     if (event.button === 1) event.preventDefault();
-    this.pressedButtons.add(event.button);
 
     if (document.pointerLockElement !== this.canvas) {
-      // Puede rechazarse (p. ej. justo tras pulsar Esc); queda el arrastre como alternativa.
-      Promise.resolve(this.canvas.requestPointerLock()).catch(() => undefined);
+      // El clic que captura el ratón no debe atacar, salvo que la captura no esté disponible.
+      const isCaptureClick = !this.pointerLockFailed && event.button !== 1;
+      Promise.resolve(this.canvas.requestPointerLock()).catch(this.handlePointerLockError);
+      if (isCaptureClick) return;
     }
+    this.pressedButtons.add(event.button);
+  };
+
+  private readonly handlePointerLockChange = (): void => {
+    if (document.pointerLockElement === this.canvas) this.pointerLockFailed = false;
+  };
+
+  // Puede rechazarse (p. ej. justo tras pulsar Esc); queda el arrastre como alternativa.
+  private readonly handlePointerLockError = (): void => {
+    this.pointerLockFailed = true;
   };
 
   private readonly handleMouseMove = (event: MouseEvent): void => {
@@ -78,6 +94,11 @@ export class InputManager {
     return length > 1 ? { x: x / length, y: y / length } : { x, y };
   }
 
+  /** True solo en el fotograma en que se pulsó la tecla. */
+  public wasKeyPressed(code: string): boolean {
+    return this.pressedKeys.has(code);
+  }
+
   /** True solo en el fotograma en que se pulsó el botón (0 izquierdo, 1 central, 2 derecho). */
   public wasButtonPressed(button: number): boolean {
     return this.pressedButtons.has(button);
@@ -97,6 +118,7 @@ export class InputManager {
     this.lookY = 0;
     this.wheel = 0;
     this.pressedButtons.clear();
+    this.pressedKeys.clear();
   }
 
   public dispose(): void {
@@ -104,6 +126,8 @@ export class InputManager {
     window.removeEventListener("keyup", this.handleKeyUp);
     window.removeEventListener("blur", this.handleBlur);
     window.removeEventListener("mousemove", this.handleMouseMove);
+    document.removeEventListener("pointerlockchange", this.handlePointerLockChange);
+    document.removeEventListener("pointerlockerror", this.handlePointerLockError);
     this.canvas.removeEventListener("mousedown", this.handleMouseDown);
     this.canvas.removeEventListener("wheel", this.handleWheel);
     this.canvas.removeEventListener("contextmenu", this.handleContextMenu);

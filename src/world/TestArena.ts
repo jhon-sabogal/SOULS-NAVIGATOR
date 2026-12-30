@@ -18,7 +18,6 @@ export interface TestArenaRefs {
   shadowCasters: Mesh[];
   /** Volúmenes que tapan la vista de la cámara. */
   obstacles: Mesh[];
-  lockOnTargets: Mesh[];
 }
 
 /**
@@ -218,33 +217,6 @@ export function buildTestArena(scene: Scene): TestArenaRefs {
   );
   void enemyMarker;
 
-  // Silueta provisional de referencia de altura para validar cámara/iluminación antes de Fase 2
-  const dummyPedestal = MeshBuilder.CreateCylinder(
-    "dummyTargetStand",
-    { diameter: 0.9, height: 0.18, tessellation: 20 },
-    scene,
-  );
-  dummyPedestal.position.set(enemySpawnPoint.x, 0.09, enemySpawnPoint.z);
-  dummyPedestal.parent = root;
-  dummyPedestal.material = darkStoneMat;
-  dummyPedestal.receiveShadows = true;
-  shadowCasters.push(dummyPedestal);
-
-  const dummyBody = MeshBuilder.CreateCapsule(
-    "dummyTargetPlaceholder",
-    { height: 1.9, radius: 0.42, tessellation: 16 },
-    scene,
-  );
-  dummyBody.position.set(enemySpawnPoint.x, 1.13, enemySpawnPoint.z);
-  dummyBody.parent = root;
-  const dummyMat = new StandardMaterial("dummyMat", scene);
-  dummyMat.diffuseColor = new Color3(0.58, 0.34, 0.32);
-  dummyMat.specularColor = new Color3(0.18, 0.12, 0.12);
-  dummyBody.material = dummyMat;
-  dummyBody.receiveShadows = true;
-  dummyBody.checkCollisions = true;
-  shadowCasters.push(dummyBody);
-
   return {
     root,
     ground,
@@ -252,7 +224,6 @@ export function buildTestArena(scene: Scene): TestArenaRefs {
     enemySpawnPoint,
     shadowCasters,
     obstacles,
-    lockOnTargets: [dummyBody],
   };
 }
 

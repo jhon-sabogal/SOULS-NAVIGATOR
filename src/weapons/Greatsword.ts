@@ -1,15 +1,35 @@
-import type { Weapon } from "./Weapon";
+import type { Weapon, WeaponAttacks } from "./Weapon";
 
+/** Ataques lentos, alto daño y alto consumo de stamina. */
 export class Greatsword implements Weapon {
   public readonly type = "greatsword" as const;
   public readonly name = "Espada pesada";
   public readonly parryDamageLeakRatio = 0;
 
-  public lightAttack(): void {
-    // Etapa 3: ataque lento, alto daño y consumo de stamina.
-  }
-
-  public heavyAttack(): void {
-    // Etapa 3: golpe fuerte contundente.
-  }
+  public readonly attacks: WeaponAttacks = {
+    light: {
+      id: "greatsword_light",
+      kind: "light",
+      damage: 18,
+      staminaCost: 20,
+      windupSeconds: 0.3,
+      activeSeconds: 0.14,
+      recoverySeconds: 0.36,
+      range: 2.3,
+      arcDegrees: 120,
+      isParryable: true,
+    },
+    heavy: {
+      id: "greatsword_heavy",
+      kind: "heavy",
+      damage: 38,
+      staminaCost: 36,
+      windupSeconds: 0.6,
+      activeSeconds: 0.14,
+      recoverySeconds: 0.6,
+      range: 2.5,
+      arcDegrees: 70,
+      isParryable: true,
+    },
+  };
 }

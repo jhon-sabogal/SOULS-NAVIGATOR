@@ -5,12 +5,6 @@ export class Wand implements Weapon {
   public readonly type = "wand" as const;
   public readonly name = "Varita mágica";
   public readonly parryDamageLeakRatio = GameConfig.combat.wandParryDamageLeakRatio;
-
-  public lightAttack(): void {
-    // Etapa 6: lanzar hechizo equipado (ver SpellSystem).
-  }
-
-  public heavyAttack(): void {
-    // Etapa 6: hechizo potenciado o curación mágica.
-  }
+  // Etapa 6: hechizos a distancia y curación (ver SpellSystem).
+  public readonly attacks = null;
 }

@@ -26,6 +26,8 @@ export class SceneManager {
   constructor(engine: Engine) {
     this.scene = new Scene(engine);
     this.scene.collisionsEnabled = true;
+    // Babylon cancela los eventos "mousedown" del canvas; toda la entrada pasa por InputManager.
+    this.scene.detachControl();
     this.setupAtmosphere();
     this.setupSkyDome();
     this.shadowGenerator = this.setupLighting();

@@ -7,6 +7,8 @@ import type { AttackDefinition, AttackPhase } from "./AttackTypes";
 export class AttackRunner {
   private definition: AttackDefinition | null = null;
   private elapsed = 0;
+  private started = false;
+  private released = false;
   private readonly hitTargets = new Set<object>();
 
   public get current(): AttackDefinition | null {
@@ -19,6 +21,16 @@ export class AttackRunner {
     if (this.elapsed < attack.windupSeconds) return "windup";
     if (this.elapsed < attack.windupSeconds + attack.activeSeconds) return "active";
     return "recovery";
+  }
+
+  /** True solo en el fotograma en que empieza el ataque. */
+  public get justStarted(): boolean {
+    return this.started;
+  }
+
+  /** True solo en el fotograma en que pasa de la preparación al golpe. */
+  public get justReleased(): boolean {
+    return this.released;
   }
 
   /** Avance de la fase actual, de 0 a 1. */
@@ -40,13 +52,19 @@ export class AttackRunner {
   public start(attack: AttackDefinition): void {
     this.definition = attack;
     this.elapsed = 0;
+    this.started = true;
+    this.released = false;
     this.hitTargets.clear();
   }
 
   public update(dt: number): void {
+    this.started = false;
+    this.released = false;
     const attack = this.definition;
     if (!attack) return;
+    const wasWindingUp = this.phase === "windup";
     this.elapsed += dt;
+    this.released = wasWindingUp && this.phase !== "windup";
     if (this.elapsed >= attack.windupSeconds + attack.activeSeconds + attack.recoverySeconds) {
       this.cancel();
     }
@@ -62,5 +80,7 @@ export class AttackRunner {
   public cancel(): void {
     this.definition = null;
     this.elapsed = 0;
+    this.started = false;
+    this.released = false;
   }
 }

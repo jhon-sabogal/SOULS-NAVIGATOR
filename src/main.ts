@@ -7,4 +7,6 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 }
 
 const game = new Game(canvas);
-game.start();
+game.start().catch((error: unknown) => {
+  console.error("No se pudo iniciar el juego:", error);
+});

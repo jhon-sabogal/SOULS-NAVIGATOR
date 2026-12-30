@@ -27,6 +27,24 @@ export class PlayerCombat {
     return this.isStaggered || this.attack.current !== null || this.parry.isBusy;
   }
 
+  /** Puede empezar otra acción: libre, o en el tramo final de la recuperación de un ataque. */
+  private get canAct(): boolean {
+    if (!this.isBusy) return true;
+    return (
+      !this.isStaggered &&
+      !this.parry.isBusy &&
+      this.attack.phase === "recovery" &&
+      this.attack.phaseProgress >= GameConfig.combat.recoveryCancelRatio
+    );
+  }
+
+  /** Velocidad del paso adelante que acompaña al golpe, en m/s. */
+  public get lungeSpeed(): number {
+    const attack = this.attack.current;
+    if (!attack?.lungeDistance || this.attack.phase !== "active") return 0;
+    return attack.lungeDistance / attack.activeSeconds;
+  }
+
   /** Cuánto se puede mover el jugador según lo que esté haciendo. */
   public get speedMultiplier(): number {
     const cfg = GameConfig.combat;
@@ -53,7 +71,7 @@ export class PlayerCombat {
     this.stats.stamina.update(dt);
 
     if (!this.buffered) return;
-    if (!this.isBusy) {
+    if (this.canAct) {
       this.perform(this.buffered.action);
       this.buffered = null;
       return;
@@ -78,7 +96,10 @@ export class PlayerCombat {
   private perform(action: CombatAction): void {
     const { stamina } = this.stats;
     if (action === "parry") {
-      if (stamina.trySpend(GameConfig.combat.parryStaminaCost)) this.parry.start();
+      if (stamina.trySpend(GameConfig.combat.parryStaminaCost)) {
+        this.attack.cancel();
+        this.parry.start();
+      }
       return;
     }
     const attack = this.weapons.active.attacks?.[action];

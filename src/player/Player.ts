@@ -8,7 +8,7 @@ import {
   TransformNode,
   Vector3,
 } from "@babylonjs/core";
-import { WeaponRig } from "@/combat/WeaponRig";
+import { FighterAnimator } from "@/combat/FighterAnimator";
 import { GameConfig } from "@/core/GameConfig";
 import { PlayerCombat } from "./PlayerCombat";
 import { PlayerMovement, type MovementInput } from "./PlayerMovement";
@@ -27,7 +27,7 @@ export class Player {
   public readonly combat = new PlayerCombat(this.stats);
   private readonly collider: Mesh;
   private readonly model: TransformNode;
-  private readonly weapon: WeaponRig;
+  private readonly animator: FighterAnimator;
   private readonly bodyMaterial: StandardMaterial;
   private hitFlashTime = 0;
 
@@ -43,12 +43,15 @@ export class Player {
     this.bodyMaterial.diffuseColor = new Color3(0.27, 0.45, 0.62);
     this.bodyMaterial.specularColor = new Color3(0.15, 0.15, 0.18);
 
-    this.model = this.createPlaceholderModel(scene, shadowGenerator);
-    this.weapon = new WeaponRig("playerWeapon", scene, shadowGenerator, this.model, {
-      pivotY: height * 0.6,
-      length: 1.5,
-      color: new Color3(0.7, 0.72, 0.76),
+    this.model = new TransformNode("playerModel", scene);
+    this.model.parent = this.collider;
+    this.animator = new FighterAnimator("player", scene, shadowGenerator, this.model, {
+      feetY: 0,
+      weaponHeight: height * 0.6,
+      weaponLength: 1.5,
+      weaponColor: new Color3(0.7, 0.72, 0.76),
     });
+    this.createPlaceholderBody(scene, shadowGenerator, this.animator.root);
     this.movement = new PlayerMovement(this.collider, this.model, spawnPoint);
   }
 
@@ -70,18 +73,28 @@ export class Player {
       isRunning: input.isRunning && !combat.isBusy,
       speedMultiplier: combat.speedMultiplier,
       canTurn: combat.canTurn,
+      lungeSpeed: combat.lungeSpeed,
     });
-    this.weapon.update(combat.attack, combat.parry.isWindowOpen);
+    this.animator.update(dt, {
+      attack: combat.attack,
+      parryPhase: combat.parry.phase,
+      isStaggered: combat.isStaggered,
+    });
 
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
     if (this.hitFlashTime > 0) this.bodyMaterial.emissiveColor.copyFrom(HIT_GLOW);
     else this.bodyMaterial.emissiveColor.set(0, 0, 0);
   }
 
+  public onParrySuccess(): void {
+    this.animator.playDeflect();
+  }
+
   /** Reacción a un golpe recibido; el daño ya se ha aplicado. */
   public onHit(): void {
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
     this.combat.stagger();
+    this.animator.playFlinch();
     // Caído de lado como muerte provisional, hasta tener animación.
     if (this.stats.health.isDead) this.model.rotation.x = -Math.PI / 2;
   }
@@ -90,14 +103,16 @@ export class Player {
     this.stats.reset();
     this.combat.reset();
     this.movement.respawn();
+    this.animator.reset();
     this.model.rotation.x = 0;
   }
 
-  private createPlaceholderModel(scene: Scene, shadowGenerator: ShadowGenerator): TransformNode {
+  private createPlaceholderBody(
+    scene: Scene,
+    shadowGenerator: ShadowGenerator,
+    parent: TransformNode,
+  ): void {
     const { height, radius } = GameConfig.player;
-    const model = new TransformNode("playerModel", scene);
-    model.parent = this.collider;
-
     const visorMaterial = new StandardMaterial("playerVisorMat", scene);
     visorMaterial.diffuseColor = new Color3(0.95, 0.8, 0.45);
     visorMaterial.emissiveColor = new Color3(0.35, 0.27, 0.1);
@@ -116,11 +131,10 @@ export class Player {
     visor.material = visorMaterial;
 
     for (const mesh of [body, visor]) {
-      mesh.parent = model;
+      mesh.parent = parent;
       mesh.isPickable = false;
       mesh.receiveShadows = true;
       shadowGenerator.addShadowCaster(mesh, false);
     }
-    return model;
   }
 }

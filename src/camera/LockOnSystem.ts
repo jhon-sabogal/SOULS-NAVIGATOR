@@ -7,6 +7,7 @@ import { GameConfig } from "@/core/GameConfig";
 export class LockOnSystem {
   private lockedTarget: AbstractMesh | null = null;
   private readonly marker: Mesh;
+  private readonly markerMaterial: StandardMaterial;
 
   constructor(scene: Scene) {
     this.marker = MeshBuilder.CreateDisc("lockOnMarker", { radius: 0.09, tessellation: 24 }, scene);
@@ -21,7 +22,13 @@ export class LockOnSystem {
     material.fogEnabled = false;
     material.backFaceCulling = false;
     this.marker.material = material;
+    this.markerMaterial = material;
     this.marker.setEnabled(false);
+  }
+
+  /** Compila el shader por adelantado, para que el marcador aparezca al instante. */
+  public async prepare(): Promise<void> {
+    await this.markerMaterial.forceCompilationAsync(this.marker);
   }
 
   public toggleLock(origin: Vector3, candidates: readonly AbstractMesh[]): void {

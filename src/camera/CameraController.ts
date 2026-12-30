@@ -15,6 +15,11 @@ export class CameraController {
   public readonly camera: ArcRotateCamera;
   private readonly scene: Scene;
   private readonly obstacles: ReadonlySet<AbstractMesh>;
+  /** Punto seguido con suavidad; la sacudida se suma aparte para no arrastrarla. */
+  private readonly focus: Vector3;
+  private shakeIntensity = 0;
+  private shakeDuration = 0;
+  private shakeElapsed = 0;
   private desiredDistance: number = GameConfig.camera.distance;
 
   constructor(scene: Scene, playerPosition: Vector3, obstacles: readonly AbstractMesh[]) {
@@ -22,13 +27,15 @@ export class CameraController {
     this.scene = scene;
     this.obstacles = new Set(obstacles);
 
+    this.focus = this.getFocus(playerPosition);
+
     // No se usa attachControl: InputManager es la única fuente de entrada.
     this.camera = new ArcRotateCamera(
       "thirdPersonCamera",
       cfg.alpha,
       cfg.beta,
       cfg.distance,
-      this.getFocus(playerPosition),
+      this.focus.clone(),
       scene,
     );
     this.camera.fov = cfg.fov;
@@ -86,8 +93,13 @@ export class CameraController {
   /** Seguimiento y anti-obstáculos; llamar después de mover al jugador. */
   public follow(dt: number, playerPosition: Vector3): void {
     const cfg = GameConfig.camera;
-    const target = this.camera.target;
-    Vector3.LerpToRef(target, this.getFocus(playerPosition), damp(cfg.followRate, dt), target);
+    Vector3.LerpToRef(
+      this.focus,
+      this.getFocus(playerPosition),
+      damp(cfg.followRate, dt),
+      this.focus,
+    );
+    this.camera.target.copyFrom(this.focus).addInPlace(this.getShakeOffset(dt));
 
     const available = this.getUnobstructedDistance();
     // Se acerca al instante para no atravesar nada y se aleja con suavidad.
@@ -97,12 +109,30 @@ export class CameraController {
         : Scalar.Lerp(this.camera.radius, available, damp(cfg.zoomRate, dt));
   }
 
-  public shake(_intensity: number, _durationSeconds: number): void {
-    // Etapa 5: implementar sacudida de cámara en impactos y parries.
+  /** Sacude la cámara; `intensity` es el desplazamiento máximo en metros. */
+  public shake(intensity: number, seconds: number): void {
+    const remaining = 1 - this.shakeElapsed / this.shakeDuration;
+    const isShaking = this.shakeElapsed < this.shakeDuration;
+    if (isShaking && this.shakeIntensity * remaining * remaining > intensity) return;
+    this.shakeIntensity = intensity;
+    this.shakeDuration = seconds;
+    this.shakeElapsed = 0;
   }
 
   public dispose(): void {
     this.camera.dispose();
+  }
+
+  private getShakeOffset(dt: number): Vector3 {
+    if (this.shakeElapsed >= this.shakeDuration) return Vector3.Zero();
+    this.shakeElapsed += dt;
+    const remaining = Math.max(0, 1 - this.shakeElapsed / this.shakeDuration);
+    const strength = this.shakeIntensity * remaining * remaining;
+    // Dos ondas de distinta frecuencia: irregular, pero sin saltos entre fotogramas.
+    const sideways = Math.sin(this.shakeElapsed * 71) * strength;
+    const vertical = Math.cos(this.shakeElapsed * 93) * strength;
+    const { alpha } = this.camera;
+    return new Vector3(-Math.sin(alpha) * sideways, vertical, Math.cos(alpha) * sideways);
   }
 
   private getFocus(playerPosition: Vector3): Vector3 {
@@ -110,7 +140,7 @@ export class CameraController {
   }
 
   private getUnobstructedDistance(): number {
-    const { alpha, beta, target } = this.camera;
+    const { alpha, beta } = this.camera;
     const cfg = GameConfig.camera;
     const direction = new Vector3(
       Math.cos(alpha) * Math.sin(beta),
@@ -118,7 +148,7 @@ export class CameraController {
       Math.sin(alpha) * Math.sin(beta),
     );
     const hit = this.scene.pickWithRay(
-      new Ray(target, direction, this.desiredDistance + cfg.obstacleMargin),
+      new Ray(this.focus, direction, this.desiredDistance + cfg.obstacleMargin),
       (mesh) => this.obstacles.has(mesh),
     );
     if (!hit?.hit) return this.desiredDistance;

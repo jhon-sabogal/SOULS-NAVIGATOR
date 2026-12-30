@@ -6,6 +6,9 @@ import { Enemy } from "@/enemies/Enemy";
 import { TRAINING_ENEMY_PATTERN } from "@/enemies/TrainingEnemyAttacks";
 import { InputManager } from "@/input/InputManager";
 import { Player } from "@/player/Player";
+import { AudioManager } from "@/systems/AudioManager";
+import { CombatFeedback } from "@/systems/CombatFeedback";
+import { VFXManager } from "@/systems/VFXManager";
 import { HUD } from "@/ui/HUD";
 import { GameConfig } from "./GameConfig";
 import { SceneManager } from "./SceneManager";
@@ -24,6 +27,9 @@ export class Game {
   private readonly enemy: Enemy;
   private readonly combat: CombatSystem;
   private readonly hud = new HUD();
+  private readonly audio = new AudioManager();
+  private readonly vfx: VFXManager;
+  private readonly feedback: CombatFeedback;
   private playerRespawnTimer = 0;
   private enemyRespawnTimer = 0;
   private readonly timeController = new TimeController();
@@ -44,6 +50,14 @@ export class Game {
       shadowGenerator,
       arena.enemySpawnPoint,
       TRAINING_ENEMY_PATTERN,
+    );
+    this.vfx = new VFXManager(scene);
+    this.feedback = new CombatFeedback(
+      this.vfx,
+      this.audio,
+      this.cameraController,
+      this.timeController,
+      this.hud,
     );
     this.combat = new CombatSystem(this.player, [this.enemy], this.handleCombatEvent);
 
@@ -76,7 +90,19 @@ export class Game {
     return engine;
   }
 
-  public start(): void {
+  /** Empieza a jugar cuando los shaders están listos: antes, la escena se vería vacía. */
+  public async start(): Promise<void> {
+    const ready = Promise.all([
+      this.sceneManager.scene.whenReadyAsync(),
+      this.vfx.prepare(),
+      this.lockOn.prepare(),
+    ]);
+    // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
+    const timeout = new Promise((resolve) => {
+      setTimeout(resolve, GameConfig.rendering.maxLoadingMilliseconds);
+    });
+    await Promise.race([ready, timeout]);
+
     this.engine.runRenderLoop(() => {
       const rawDelta = Math.min(
         this.engine.getDeltaTime() / 1000,
@@ -119,35 +145,19 @@ export class Game {
     this.updateRespawn(dt);
 
     cameraController.follow(rawDelta, player.position);
+    this.vfx.update(rawDelta);
     this.hud.update(rawDelta, health, stamina, enemy.isEngaged ? enemy.health : null);
 
     input.endFrame();
   }
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
-    const { hud } = this;
-    switch (event) {
-      case "parrySuccess":
-        hud.showMessage("¡Parry!", "#8fd8ff", GameConfig.combat.vulnerableSeconds);
-        break;
-      case "parryFailed":
-        hud.showMessage("Parry fallido", "#d8a08a");
-        break;
-      case "unparryableHit":
-        hud.showMessage("Ese ataque no admite parry", "#ff6b5e", 1.5);
-        break;
-      case "enemyCriticalHit":
-        hud.showMessage("Golpe crítico", "#ffd98a");
-        break;
-      case "enemyDied":
-        hud.showMessage("Enemigo derrotado", "#ffd98a", 2.5);
-        this.lockOn.clear();
-        this.enemyRespawnTimer = GameConfig.enemy.respawnSeconds;
-        break;
-      case "playerDied":
-        hud.showMessage("Has muerto", "#c23b3b", GameConfig.combat.playerRespawnSeconds);
-        this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
-        break;
+    this.feedback.handle(event);
+    if (event.type === "enemyDied") {
+      this.lockOn.clear();
+      this.enemyRespawnTimer = GameConfig.enemy.respawnSeconds;
+    } else if (event.type === "playerDied") {
+      this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
     }
   };
 
@@ -172,6 +182,8 @@ export class Game {
 
   public dispose(): void {
     this.hud.dispose();
+    this.audio.dispose();
+    this.vfx.dispose();
     window.removeEventListener("resize", this.onResize);
     this.input.dispose();
     this.cameraController.dispose();

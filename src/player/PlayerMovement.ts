@@ -10,6 +10,8 @@ export interface MovementInput {
   /** 1 = velocidad normal; menos al atacar o hacer parry, 0 si no puede moverse. */
   speedMultiplier: number;
   canTurn: boolean;
+  /** Avance hacia donde mira, en m/s; sustituye al movimiento normal si es mayor que 0. */
+  lungeSpeed: number;
   /** Punto al que mirar con lock-on, o null para mirar hacia donde se camina. */
   faceTarget: Vector3 | null;
 }
@@ -38,7 +40,13 @@ export class PlayerMovement {
     if (dt <= 0) return;
     const cfg = GameConfig.player;
     const speed = (input.isRunning ? cfg.runSpeed : cfg.walkSpeed) * input.speedMultiplier;
-    this.motor.move(dt, input.direction.scale(speed), cfg.acceleration);
+    if (input.lungeSpeed > 0) {
+      const yaw = this.model.rotation.y;
+      const lunge = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).scale(input.lungeSpeed);
+      this.motor.move(dt, lunge, Infinity);
+    } else {
+      this.motor.move(dt, input.direction.scale(speed), cfg.acceleration);
+    }
     this.updateRotation(dt, input);
 
     // Red de seguridad por si el jugador llegara a salir del escenario.

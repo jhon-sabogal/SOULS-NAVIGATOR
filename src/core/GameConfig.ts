@@ -8,6 +8,7 @@ export const GameConfig = {
     powerPreference: "high-performance" as const,
     maxDeltaSeconds: 0.1,
     targetFps: 60,
+    maxLoadingMilliseconds: 10000,
   },
   scene: {
     // Atmósfera de fantasía estilizada al atardecer/crepúsculo brumoso
@@ -68,7 +69,9 @@ export const GameConfig = {
     parryMoveMultiplier: 0.3,
     maxHitHeightDifference: 1.5,
     playerRespawnSeconds: 2.5,
-    parryHitstopSeconds: 0.08,
+    /** Avance de la recuperación (0 a 1) a partir del cual se puede encadenar otra acción. */
+    recoveryCancelRatio: 0.55,
+    impactHeight: 1.15,
     wandParryDamageLeakRatio: 0.25,
   },
   enemy: {
@@ -105,6 +108,36 @@ export const GameConfig = {
     respawnSeconds: 4,
     /** No reaparece mientras el jugador esté más cerca que esto de su sitio. */
     respawnClearance: 2.5,
+  },
+  /** Efecto de cada impacto sobre el tiempo y la cámara (sacudida en metros). */
+  feedback: {
+    lightHit: {
+      time: { scale: 0.05, holdSeconds: 0.04, recoverySeconds: 0 },
+      shake: { intensity: 0.03, seconds: 0.12 },
+    },
+    heavyHit: {
+      time: { scale: 0.05, holdSeconds: 0.075, recoverySeconds: 0 },
+      shake: { intensity: 0.08, seconds: 0.2 },
+    },
+    criticalHit: {
+      time: { scale: 0.05, holdSeconds: 0.09, recoverySeconds: 0.05 },
+      shake: { intensity: 0.11, seconds: 0.25 },
+    },
+    parry: {
+      time: { scale: 0.1, holdSeconds: 0.12, recoverySeconds: 0.3 },
+      shake: { intensity: 0.09, seconds: 0.22 },
+    },
+    lightHurt: {
+      time: { scale: 0.05, holdSeconds: 0.05, recoverySeconds: 0 },
+      shake: { intensity: 0.1, seconds: 0.25 },
+    },
+    heavyHurt: {
+      time: { scale: 0.05, holdSeconds: 0.08, recoverySeconds: 0 },
+      shake: { intensity: 0.17, seconds: 0.35 },
+    },
+  },
+  audio: {
+    masterVolume: 0.9,
   },
   camera: {
     alpha: -Math.PI / 2,

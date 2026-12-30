@@ -5,11 +5,12 @@ import {
   Scene,
   ShadowGenerator,
   StandardMaterial,
+  TransformNode,
   Vector3,
 } from "@babylonjs/core";
 import { AttackRunner } from "@/combat/AttackRunner";
+import { FighterAnimator } from "@/combat/FighterAnimator";
 import { HealthSystem } from "@/combat/HealthSystem";
-import { WeaponRig } from "@/combat/WeaponRig";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
@@ -27,14 +28,15 @@ const HIT_GLOW = new Color3(0.8, 0.8, 0.8);
 export class Enemy {
   public readonly health = new HealthSystem(GameConfig.enemy.maxHealth);
   public readonly attack = new AttackRunner();
-  /** Cuerpo visible, colisionador y objetivo del lock-on. */
+  /** Colisionador invisible y objetivo del lock-on; el modelo cuelga de él. */
   public readonly body: Mesh;
   /** Posición de los pies. */
   public readonly position: Vector3;
   private readonly home: Vector3;
   private readonly motor: CharacterMotor;
   private readonly ai: EnemyAI;
-  private readonly weapon: WeaponRig;
+  private readonly model: TransformNode;
+  private readonly animator: FighterAnimator;
   private readonly material: StandardMaterial;
   private vulnerableTime = 0;
   private hitFlashTime = 0;
@@ -61,29 +63,39 @@ export class Enemy {
 
     this.body = MeshBuilder.CreateCapsule(id, { height, radius, tessellation: 16 }, scene);
     this.body.ellipsoid = new Vector3(radius, height / 2, radius);
-    this.body.material = this.material;
+    this.body.isVisible = false;
     this.motor = new CharacterMotor(this.body);
-    this.placeAtHome();
+
+    this.model = new TransformNode(`${id}Model`, scene);
+    this.model.parent = this.body;
+    this.animator = new FighterAnimator(id, scene, shadowGenerator, this.model, {
+      feetY: -height / 2,
+      weaponHeight: height / 2 + 0.15,
+      weaponLength: 1.6,
+      weaponColor: new Color3(0.5, 0.48, 0.5),
+    });
+
+    const torso = MeshBuilder.CreateCapsule(
+      `${id}Torso`,
+      { height, radius, tessellation: 16 },
+      scene,
+    );
+    torso.position.y = height / 2;
 
     const visor = MeshBuilder.CreateBox(
       `${id}Visor`,
       { width: radius * 1.2, height: 0.14, depth: 0.25 },
       scene,
     );
-    visor.position.set(0, height * 0.32, radius * 0.85);
-    visor.parent = this.body;
-    visor.material = this.material;
+    visor.position.set(0, height * 0.82, radius * 0.85);
 
-    for (const mesh of [this.body, visor]) {
+    for (const mesh of [torso, visor]) {
+      mesh.parent = this.animator.root;
+      mesh.material = this.material;
       mesh.receiveShadows = true;
       shadowGenerator.addShadowCaster(mesh, false);
     }
-
-    this.weapon = new WeaponRig(`${id}Weapon`, scene, shadowGenerator, this.body, {
-      pivotY: 0.15,
-      length: 1.6,
-      color: new Color3(0.5, 0.48, 0.5),
-    });
+    this.placeAtHome();
   }
 
   public get facing(): number {
@@ -157,7 +169,7 @@ export class Enemy {
     this.syncPosition();
     if (this.position.y < GameConfig.physics.fallResetY) this.respawn();
 
-    this.weapon.update(this.attack);
+    this.animate(dt);
     this.updateGlow();
   }
 
@@ -170,9 +182,9 @@ export class Enemy {
 
   public onHit(): void {
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
+    this.animator.playFlinch();
     if (this.health.isDead) {
       this.attack.cancel();
-      this.weapon.update(this.attack);
       this.material.emissiveColor.set(0, 0, 0);
       this.body.checkCollisions = false;
       this.deathTime = 0;
@@ -187,6 +199,14 @@ export class Enemy {
     this.vulnerableTime = 0;
     this.hitFlashTime = 0;
     this.placeAtHome();
+  }
+
+  private animate(dt: number): void {
+    this.animator.update(dt, {
+      attack: this.attack,
+      parryPhase: null,
+      isStaggered: this.isVulnerable || this.health.isDead,
+    });
   }
 
   private decide(dt: number, playerPosition: Vector3 | null): void {
@@ -262,6 +282,9 @@ export class Enemy {
     this.body.position.copyFrom(this.home);
     this.body.position.y += GameConfig.enemy.height / 2;
     this.body.rotation.set(0, Math.PI, 0);
+    this.model.rotation.x = 0;
+    this.model.position.y = 0;
+    this.animator.reset();
     this.body.checkCollisions = true;
     this.body.setEnabled(true);
     this.motor.reset();
@@ -274,9 +297,10 @@ export class Enemy {
   private updateDeath(dt: number): void {
     const { deathFallSeconds, corpseSeconds, height, radius } = GameConfig.enemy;
     this.deathTime += dt;
+    this.animate(dt);
     const t = Math.min(1, this.deathTime / deathFallSeconds) ** 2;
-    this.body.rotation.x = (-Math.PI / 2) * t;
-    this.body.position.y = this.position.y + height / 2 + (radius - height / 2) * t;
+    this.model.rotation.x = (-Math.PI / 2) * t;
+    this.model.position.y = (radius - height / 2) * t;
     if (this.deathTime >= corpseSeconds) this.body.setEnabled(false);
   }
 

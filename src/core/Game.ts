@@ -1,4 +1,4 @@
-import { Engine } from "@babylonjs/core";
+import { Engine, Vector3 } from "@babylonjs/core";
 import { CameraController } from "@/camera/CameraController";
 import { LockOnSystem } from "@/camera/LockOnSystem";
 import { CombatSystem, type CombatEvent } from "@/combat/CombatSystem";
@@ -24,7 +24,8 @@ export class Game {
   private readonly enemy: Enemy;
   private readonly combat: CombatSystem;
   private readonly hud = new HUD();
-  private respawnTimer = 0;
+  private playerRespawnTimer = 0;
+  private enemyRespawnTimer = 0;
   private readonly timeController = new TimeController();
   private readonly onResize: () => void;
 
@@ -118,7 +119,7 @@ export class Game {
     this.updateRespawn(dt);
 
     cameraController.follow(rawDelta, player.position);
-    this.hud.update(rawDelta, health, stamina, enemy.health);
+    this.hud.update(rawDelta, health, stamina, enemy.isEngaged ? enemy.health : null);
 
     input.endFrame();
   }
@@ -139,23 +140,34 @@ export class Game {
         hud.showMessage("Golpe crítico", "#ffd98a");
         break;
       case "enemyDied":
-        hud.showMessage("Enemigo derrotado", "#ffd98a", GameConfig.combat.respawnSeconds);
-        this.respawnTimer = GameConfig.combat.respawnSeconds;
+        hud.showMessage("Enemigo derrotado", "#ffd98a", 2.5);
+        this.lockOn.clear();
+        this.enemyRespawnTimer = GameConfig.enemy.respawnSeconds;
         break;
       case "playerDied":
-        hud.showMessage("Has muerto", "#c23b3b", GameConfig.combat.respawnSeconds);
-        this.respawnTimer = GameConfig.combat.respawnSeconds;
+        hud.showMessage("Has muerto", "#c23b3b", GameConfig.combat.playerRespawnSeconds);
+        this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
         break;
     }
   };
 
   /** Reinicio provisional para poder seguir practicando; la muerte real llega en la etapa 6. */
   private updateRespawn(dt: number): void {
-    if (this.respawnTimer <= 0) return;
-    this.respawnTimer -= dt;
-    if (this.respawnTimer > 0) return;
-    if (this.player.stats.health.isDead) this.player.respawn();
-    this.enemy.respawn();
+    const { player, enemy } = this;
+    if (player.stats.health.isDead) {
+      this.playerRespawnTimer -= dt;
+      if (this.playerRespawnTimer <= 0) {
+        player.respawn();
+        this.lockOn.clear();
+        enemy.respawn();
+      }
+    } else if (enemy.health.isDead) {
+      this.enemyRespawnTimer -= dt;
+      const isClear =
+        Vector3.Distance(player.position, this.sceneManager.arena.enemySpawnPoint) >
+        GameConfig.enemy.respawnClearance;
+      if (this.enemyRespawnTimer <= 0 && isClear) enemy.respawn();
+    }
   }
 
   public dispose(): void {

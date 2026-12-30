@@ -48,15 +48,18 @@ export const GameConfig = {
     radius: 0.4,
     acceleration: 14,
     turnRate: 14,
+  },
+  physics: {
     gravity: 25,
     maxFallSpeed: 30,
+    /** Por debajo de esta altura se considera que un personaje se ha caído del escenario. */
     fallResetY: -10,
   },
   combat: {
     parryWindowSeconds: 0.25,
     parryRecoverySeconds: 0.35,
     parryStaminaCost: 12,
-    vulnerableSeconds: 2.2,
+    vulnerableSeconds: 1.8,
     vulnerableDamageMultiplier: 2,
     playerStaggerSeconds: 0.4,
     hitFlashSeconds: 0.1,
@@ -64,17 +67,44 @@ export const GameConfig = {
     attackMoveMultiplier: 0.15,
     parryMoveMultiplier: 0.3,
     maxHitHeightDifference: 1.5,
-    respawnSeconds: 2.5,
+    playerRespawnSeconds: 2.5,
     parryHitstopSeconds: 0.08,
     wandParryDamageLeakRatio: 0.25,
   },
   enemy: {
-    maxHealth: 160,
+    maxHealth: 260,
     height: 1.9,
     radius: 0.42,
     turnRate: 6,
-    attackTriggerDistance: 2.6,
-    attackCooldownSeconds: 0.9,
+    chaseSpeed: 3.8,
+    returnSpeed: 3,
+    acceleration: 10,
+    /** Distancia a la que detecta al jugador y a la que deja de perseguirlo. */
+    aggroDistance: 8,
+    loseDistance: 15,
+    /** Máximo que se aleja de su sitio antes de volver. */
+    leashDistance: 18,
+    reengageRatio: 0.6,
+    homeTolerance: 0.3,
+    /** Se detiene a esta distancia del jugador. */
+    stopDistance: 1.8,
+    /** Distancia mínima al jugador durante un salto. */
+    lungeStopDistance: 1.2,
+    meleeTriggerDistance: 2.4,
+    comboMaxDistance: 4,
+    gapCloserMinDistance: 3.4,
+    gapCloserMaxDistance: 5.5,
+    gapCloserCooldownSeconds: 6,
+    firstAttackDelaySeconds: 0.4,
+    attackCooldownSeconds: 0.8,
+    /** Tiempo bloqueado por un obstáculo antes de rodearlo, y lo que dura el rodeo. */
+    stuckSeconds: 0.25,
+    sidestepSeconds: 0.7,
+    deathFallSeconds: 0.5,
+    corpseSeconds: 1.6,
+    respawnSeconds: 4,
+    /** No reaparece mientras el jugador esté más cerca que esto de su sitio. */
+    respawnClearance: 2.5,
   },
   camera: {
     alpha: -Math.PI / 2,

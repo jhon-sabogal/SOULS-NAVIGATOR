@@ -15,5 +15,7 @@ export interface AttackDefinition {
   range: number;
   /** Apertura total del golpe, en grados. */
   arcDegrees: number;
+  /** Metros que avanza el atacante durante la fase activa; 0 si se omite. */
+  lungeDistance?: number;
   isParryable: boolean;
 }

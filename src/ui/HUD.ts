@@ -56,13 +56,14 @@ export class HUD {
     dt: number,
     health: HealthSystem,
     stamina: StaminaSystem,
-    enemyHealth: HealthSystem,
+    /** null si no hay ningún enemigo combatiendo. */
+    enemyHealth: HealthSystem | null,
   ): void {
     this.setFill(this.playerHealth, health);
     this.setFill(this.playerStamina, stamina);
     this.playerStamina.classList.toggle("exhausted", stamina.isExhausted);
-    this.setFill(this.enemyHealth, enemyHealth);
-    this.enemyPanel.style.visibility = enemyHealth.isDead ? "hidden" : "visible";
+    if (enemyHealth) this.setFill(this.enemyHealth, enemyHealth);
+    this.enemyPanel.style.visibility = enemyHealth ? "visible" : "hidden";
 
     if (this.messageTime > 0) {
       this.messageTime -= dt;

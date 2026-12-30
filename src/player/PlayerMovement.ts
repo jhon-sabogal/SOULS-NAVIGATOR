@@ -1,4 +1,5 @@
 import { AbstractMesh, TransformNode, Vector3 } from "@babylonjs/core";
+import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
 
@@ -14,63 +15,34 @@ export interface MovementInput {
 }
 
 /**
- * Movimiento en tercera persona: aceleración, rotación, correr, gravedad y colisiones.
+ * Movimiento en tercera persona: caminar, correr y rotación. La física está en CharacterMotor.
  */
 export class PlayerMovement {
-  private readonly velocity = Vector3.Zero();
+  private readonly motor: CharacterMotor;
   private readonly spawnPoint: Vector3;
-  private verticalSpeed = 0;
-  private grounded = false;
 
   constructor(
     private readonly collider: AbstractMesh,
     private readonly model: TransformNode,
     spawnPoint: Vector3,
   ) {
+    this.motor = new CharacterMotor(collider);
     this.spawnPoint = spawnPoint.clone();
   }
 
   public get isGrounded(): boolean {
-    return this.grounded;
+    return this.motor.isGrounded;
   }
 
   public update(dt: number, input: MovementInput): void {
     if (dt <= 0) return;
-    this.moveHorizontally(dt, input);
-    this.applyGravity(dt);
+    const cfg = GameConfig.player;
+    const speed = (input.isRunning ? cfg.runSpeed : cfg.walkSpeed) * input.speedMultiplier;
+    this.motor.move(dt, input.direction.scale(speed), cfg.acceleration);
     this.updateRotation(dt, input);
 
     // Red de seguridad por si el jugador llegara a salir del escenario.
-    if (this.collider.position.y < GameConfig.player.fallResetY) this.respawn();
-  }
-
-  private moveHorizontally(dt: number, input: MovementInput): void {
-    const cfg = GameConfig.player;
-    const speed = (input.isRunning ? cfg.runSpeed : cfg.walkSpeed) * input.speedMultiplier;
-    Vector3.LerpToRef(
-      this.velocity,
-      input.direction.scale(speed),
-      damp(cfg.acceleration, dt),
-      this.velocity,
-    );
-    if (this.velocity.lengthSquared() < 0.0001) {
-      this.velocity.setAll(0);
-      return;
-    }
-    this.collider.moveWithCollisions(this.velocity.scale(dt));
-  }
-
-  private applyGravity(dt: number): void {
-    const cfg = GameConfig.player;
-    this.verticalSpeed = Math.max(this.verticalSpeed - cfg.gravity * dt, -cfg.maxFallSpeed);
-
-    const previousY = this.collider.position.y;
-    const intendedDrop = this.verticalSpeed * dt;
-    this.collider.moveWithCollisions(new Vector3(0, intendedDrop, 0));
-
-    // Si algo frenó la caída, hay suelo debajo.
-    this.grounded = this.collider.position.y - previousY > intendedDrop * 0.5;
-    if (this.grounded) this.verticalSpeed = 0;
+    if (this.collider.position.y < GameConfig.physics.fallResetY) this.respawn();
   }
 
   private updateRotation(dt: number, input: MovementInput): void {
@@ -95,7 +67,6 @@ export class PlayerMovement {
 
   public respawn(): void {
     this.collider.position.copyFrom(this.spawnPoint);
-    this.velocity.setAll(0);
-    this.verticalSpeed = 0;
+    this.motor.reset();
   }
 }

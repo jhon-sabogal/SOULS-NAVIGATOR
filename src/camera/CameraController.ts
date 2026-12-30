@@ -3,6 +3,7 @@ import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
 
 export interface CameraInput {
+  /** Giro en radianes: x = derecha, y = abajo. */
   look: { x: number; y: number };
   wheelSteps: number;
 }
@@ -82,9 +83,9 @@ export class CameraController {
       return;
     }
 
-    this.camera.alpha -= input.look.x * cfg.mouseSensitivity;
+    this.camera.alpha -= input.look.x;
     this.camera.beta = Scalar.Clamp(
-      this.camera.beta - input.look.y * cfg.mouseSensitivity,
+      this.camera.beta - input.look.y,
       cfg.minBeta,
       cfg.maxBeta,
     );

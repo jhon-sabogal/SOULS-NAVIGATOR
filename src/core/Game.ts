@@ -63,6 +63,7 @@ export class Game {
 
     this.onResize = () => this.engine.resize();
     window.addEventListener("resize", this.onResize);
+    window.addEventListener("gamepadconnected", this.handleGamepadConnected);
 
     if (import.meta.env.DEV) {
       const glVersion = this.engine.webGLVersion >= 2 ? "WebGL 2" : "WebGL 1";
@@ -119,7 +120,10 @@ export class Game {
     const { input, player, enemy, cameraController, lockOn } = this;
     const { health, stamina } = player.stats;
 
-    if (input.wasButtonPressed(1)) {
+    input.update();
+    if (input.isGamepadActive) this.audio.unlock();
+
+    if (input.wasActionPressed("lockOn")) {
       lockOn.toggleLock(player.position, enemy.health.isDead ? [] : [enemy.body]);
     }
     lockOn.update(player.position);
@@ -127,13 +131,13 @@ export class Game {
 
     cameraController.updateOrientation(
       rawDelta,
-      { look: input.getLookDelta(), wheelSteps: input.getWheelSteps() },
+      { look: input.getLookDelta(rawDelta), wheelSteps: input.getWheelSteps() },
       player.position,
       lockTarget,
     );
-    if (input.wasButtonPressed(0)) player.combat.request("light");
-    if (input.wasButtonPressed(2)) player.combat.request("heavy");
-    if (input.wasKeyPressed("KeyQ")) player.combat.request("parry");
+    if (input.wasActionPressed("lightAttack")) player.combat.request("light");
+    if (input.wasActionPressed("heavyAttack")) player.combat.request("heavy");
+    if (input.wasActionPressed("parry")) player.combat.request("parry");
 
     player.update(dt, {
       direction: cameraController.toWorldDirection(input.getMoveAxis()),
@@ -150,6 +154,11 @@ export class Game {
 
     input.endFrame();
   }
+
+  private readonly handleGamepadConnected = ({ gamepad }: GamepadEvent): void => {
+    if (gamepad.mapping === "standard") this.hud.showMessage("Mando conectado", "#f0e9d8", 2);
+    else this.hud.showMessage("Este mando no es compatible con el navegador", "#ff6b5e", 4);
+  };
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.feedback.handle(event);
@@ -185,6 +194,7 @@ export class Game {
     this.audio.dispose();
     this.vfx.dispose();
     window.removeEventListener("resize", this.onResize);
+    window.removeEventListener("gamepadconnected", this.handleGamepadConnected);
     this.input.dispose();
     this.cameraController.dispose();
     this.sceneManager.dispose();

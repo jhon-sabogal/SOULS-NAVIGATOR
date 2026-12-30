@@ -136,6 +136,16 @@ export const GameConfig = {
       shake: { intensity: 0.17, seconds: 0.35 },
     },
   },
+  gamepad: {
+    stickDeadZone: 0.18,
+    /** Muchos sticks no llegan a 1: se considera a fondo un poco antes. */
+    stickOuterDeadZone: 0.05,
+    triggerPressThreshold: 0.5,
+    triggerReleaseThreshold: 0.3,
+    /** Giro de cámara con el stick a fondo, en radianes por segundo. */
+    lookSpeedX: 3.2,
+    lookSpeedY: 2.1,
+  },
   audio: {
     masterVolume: 0.9,
   },

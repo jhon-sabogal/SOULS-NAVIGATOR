@@ -49,7 +49,8 @@ export class AudioManager {
   }
 
   public play(name: SoundName): void {
-    if (!this.context) return;
+    // En pausa los sonidos se acumularían y sonarían todos juntos al reanudar.
+    if (this.context?.state !== "running") return;
     // Pequeña variación de tono para que los golpes repetidos no suenen idénticos.
     const pitch = 0.94 + Math.random() * 0.12;
     switch (name) {
@@ -102,7 +103,8 @@ export class AudioManager {
     this.context = null;
   }
 
-  private readonly unlock = (): void => {
+  /** Activa el audio; debe llamarse durante una acción del usuario (también un botón del mando). */
+  public readonly unlock = (): void => {
     if (!this.context) this.createContext();
     if (this.context?.state === "suspended") {
       // Puede rechazarse si el gesto no cuenta como válido; se reintenta en el siguiente.

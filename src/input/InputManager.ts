@@ -1,8 +1,21 @@
+import { GameConfig } from "@/core/GameConfig";
+import { GamepadInput, type GameAction } from "./GamepadInput";
+
+const ACTION_KEYS: Partial<Record<GameAction, string>> = { parry: "KeyQ" };
+
+/** 0 izquierdo, 1 central, 2 derecho. */
+const ACTION_MOUSE_BUTTONS: Partial<Record<GameAction, number>> = {
+  lightAttack: 0,
+  lockOn: 1,
+  heavyAttack: 2,
+};
+
 /**
- * Entrada unificada de teclado y ratón. Es la única fuente de entrada del juego.
- * La compatibilidad con mando (Gamepad API) se añadirá aquí más adelante.
+ * Entrada unificada de teclado, ratón y mando, utilizables a la vez.
+ * Es la única fuente de entrada del juego.
  */
 export class InputManager {
+  private readonly gamepad = new GamepadInput();
   private readonly keys = new Set<string>();
   private readonly pressedKeys = new Set<string>();
   private readonly pressedButtons = new Set<number>();
@@ -75,37 +88,59 @@ export class InputManager {
   // El clic derecho queda reservado para el ataque fuerte.
   private readonly handleContextMenu = (event: MouseEvent): void => event.preventDefault();
 
+  /** Lee el mando; llamar una vez al principio de cada fotograma. */
+  public update(): void {
+    this.gamepad.update();
+  }
+
+  /** True mientras haya algún botón del mando pulsado. */
+  public get isGamepadActive(): boolean {
+    return this.gamepad.hasAnyButtonHeld;
+  }
+
   public isKeyDown(code: string): boolean {
     return this.keys.has(code);
   }
 
   public isRunning(): boolean {
-    return this.isKeyDown("ShiftLeft") || this.isKeyDown("ShiftRight");
+    return this.isKeyDown("ShiftLeft") || this.isKeyDown("ShiftRight") || this.gamepad.isRunning;
   }
 
-  /** Dirección de movimiento: x = derecha, y = adelante. Longitud máxima 1, también en diagonal. */
+  /**
+   * Dirección de movimiento: x = derecha, y = adelante. Longitud máxima 1, también en diagonal;
+   * con el stick a medio recorrido se camina más despacio.
+   */
   public getMoveAxis(): { x: number; y: number } {
     const axis = (positive: string[], negative: string[]): number =>
       Number(positive.some((k) => this.keys.has(k))) - Number(negative.some((k) => this.keys.has(k)));
 
-    const x = axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]);
-    const y = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]);
+    const stick = this.gamepad.getMove();
+    const x = axis(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]) + stick.x;
+    const y = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]) + stick.y;
     const length = Math.hypot(x, y);
     return length > 1 ? { x: x / length, y: y / length } : { x, y };
   }
 
-  /** True solo en el fotograma en que se pulsó la tecla. */
-  public wasKeyPressed(code: string): boolean {
-    return this.pressedKeys.has(code);
+  /** True solo en el fotograma en que se pulsó la acción, con cualquier dispositivo. */
+  public wasActionPressed(action: GameAction): boolean {
+    const key = ACTION_KEYS[action];
+    const button = ACTION_MOUSE_BUTTONS[action];
+    return (
+      (key !== undefined && this.pressedKeys.has(key)) ||
+      (button !== undefined && this.pressedButtons.has(button)) ||
+      this.gamepad.wasActionPressed(action)
+    );
   }
 
-  /** True solo en el fotograma en que se pulsó el botón (0 izquierdo, 1 central, 2 derecho). */
-  public wasButtonPressed(button: number): boolean {
-    return this.pressedButtons.has(button);
-  }
-
-  public getLookDelta(): { x: number; y: number } {
-    return { x: this.lookX, y: this.lookY };
+  /** Giro de cámara de este fotograma, en radianes: x = derecha, y = abajo. */
+  public getLookDelta(dt: number): { x: number; y: number } {
+    const { mouseSensitivity } = GameConfig.camera;
+    const { lookSpeedX, lookSpeedY } = GameConfig.gamepad;
+    const stick = this.gamepad.getLook();
+    return {
+      x: this.lookX * mouseSensitivity + stick.x * lookSpeedX * dt,
+      y: this.lookY * mouseSensitivity + stick.y * lookSpeedY * dt,
+    };
   }
 
   public getWheelSteps(): number {

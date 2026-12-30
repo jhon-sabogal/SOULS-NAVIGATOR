@@ -1,0 +1,101 @@
+import { GameConfig } from "@/core/GameConfig";
+
+export type GameAction = "lightAttack" | "heavyAttack" | "parry" | "lockOn";
+
+/** Índices del mapeo estándar de la Gamepad API (nombres de Xbox / PlayStation). */
+const BUTTON = {
+  /** B / Círculo */
+  run: 1,
+} as const;
+
+/** Distribución de Dark Souls 2. */
+const ACTION_BUTTONS: Record<GameAction, number> = {
+  lightAttack: 5, // RB / R1
+  heavyAttack: 7, // RT / R2
+  parry: 6, // LT / L2
+  lockOn: 11, // pulsar el stick derecho / R3
+};
+
+interface Stick {
+  x: number;
+  y: number;
+}
+
+/**
+ * Lee el mando una vez por fotograma. Si hay varios conectados, usa el último que se haya tocado.
+ */
+export class GamepadInput {
+  private gamepad: Gamepad | null = null;
+  private held = new Set<number>();
+  private pressed = new Set<number>();
+
+  public update(): void {
+    const previousIndex = this.gamepad?.index;
+    this.gamepad = this.findActiveGamepad();
+    this.pressed.clear();
+    if (!this.gamepad) {
+      this.held.clear();
+      return;
+    }
+
+    const wasHeld = this.held;
+    const { triggerPressThreshold, triggerReleaseThreshold } = GameConfig.gamepad;
+    this.held = new Set<number>();
+    this.gamepad.buttons.forEach((button, index) => {
+      // Dos umbrales: un gatillo a medio apretar no debe disparar varias veces.
+      const threshold = wasHeld.has(index) ? triggerReleaseThreshold : triggerPressThreshold;
+      if (button.value > threshold) this.held.add(index);
+    });
+
+    // Lo que ya estuviera pulsado al conectar o cambiar de mando no cuenta como acción.
+    if (this.gamepad.index !== previousIndex) return;
+    for (const index of this.held) if (!wasHeld.has(index)) this.pressed.add(index);
+  }
+
+  public get isRunning(): boolean {
+    return this.held.has(BUTTON.run);
+  }
+
+  public get hasAnyButtonHeld(): boolean {
+    return this.held.size > 0;
+  }
+
+  public wasActionPressed(action: GameAction): boolean {
+    return this.pressed.has(ACTION_BUTTONS[action]);
+  }
+
+  /** Stick izquierdo: x = derecha, y = adelante. */
+  public getMove(): Stick {
+    const { x, y } = this.readStick(0);
+    return { x, y: -y };
+  }
+
+  /** Stick derecho: x = derecha, y = abajo. Curva suave para apuntar fino cerca del centro. */
+  public getLook(): Stick {
+    const { x, y } = this.readStick(2);
+    const length = Math.hypot(x, y);
+    return { x: x * length, y: y * length };
+  }
+
+  private readStick(firstAxis: number): Stick {
+    const x = this.gamepad?.axes[firstAxis] ?? 0;
+    const y = this.gamepad?.axes[firstAxis + 1] ?? 0;
+    const length = Math.hypot(x, y);
+    const { stickDeadZone, stickOuterDeadZone } = GameConfig.gamepad;
+    if (length <= stickDeadZone) return { x: 0, y: 0 };
+    // Reescala para que el movimiento empiece en 0 al salir de la zona muerta, sin salto.
+    const range = 1 - stickDeadZone - stickOuterDeadZone;
+    const scaled = Math.min(1, (length - stickDeadZone) / range);
+    return { x: (x / length) * scaled, y: (y / length) * scaled };
+  }
+
+  private findActiveGamepad(): Gamepad | null {
+    let active: Gamepad | null = null;
+    for (const gamepad of navigator.getGamepads()) {
+      // Sin mapeo estándar los botones estarían cambiados de sitio.
+      if (!gamepad?.connected || gamepad.mapping !== "standard") continue;
+      if (!active || gamepad.timestamp > active.timestamp) active = gamepad;
+    }
+    return active;
+  }
+}

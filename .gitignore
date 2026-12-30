@@ -1,0 +1,23 @@
+# Dependencias
+node_modules/
+
+# Compilación
+dist/
+dist-ssr/
+*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editores / SO
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporales de Blender
+*.blend1
+*.blend2

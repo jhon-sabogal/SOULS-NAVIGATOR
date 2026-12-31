@@ -179,7 +179,7 @@ export const COLOSSAL_KNIGHT: BossDefinition = {
   arenaRadius: 26,
   awakenDistance: 15,
   maxHealth: 1650,
-  experience: 1500,
+  experience: 2175,
   height: 5.2,
   radius: 1.25,
   isMassive: true,
@@ -201,7 +201,6 @@ export const COLOSSAL_KNIGHT: BossDefinition = {
   awakenSeconds: 2.6,
   transitionSeconds: 4.4,
   deathSeconds: 4.6,
-  minResumeWindup: 1,
   specialGapSeconds: 28,
   chase: {
     step: { kind: "maneuver", move: "rush", prepareSeconds: 0.12, seconds: 0.9, recoverySeconds: 0, speed: 6.6, turnRate: 2.4, stopDistance: 5 },

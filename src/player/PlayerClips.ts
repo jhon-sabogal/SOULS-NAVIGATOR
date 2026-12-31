@@ -7,6 +7,8 @@ export interface WeaponStyle {
   calm: Pose;
   guard: Pose;
   run: Pose;
+  /** Corriendo en guardia, si no suelta la mano libre; si se omite, corre como siempre. */
+  guardRun?: Pose;
   /** De 0 a 1, la ventana del parry; de 1 a 2, la recuperación si no ha llegado ningún golpe. */
   parry: readonly ClipKey[];
   /** Lo que sigue a un parry logrado. */
@@ -97,6 +99,9 @@ const RAPIER_GUARD: Pose = {
   armYaw: 12, reach: 0.27, gripY: 0.575, bladeYaw: 2, bladePitch: -5,
   offX: -0.12, offY: 0.17, offZ: -0.13,
   footLX: -0.05, footLZ: -0.12, footRX: 0.035, footRZ: 0.13,
+};
+const RAPIER_RUN: Pose = {
+  ...RAPIER_CALM, lean: 17, headPitch: -10, armYaw: 86, reach: 0.2, gripY: 0.5, bladeYaw: 14, bladePitch: 14, offX: -0.14, offY: 0.04, offZ: 0.07,
 };
 const light = createKeyBuilder(RAPIER_GUARD);
 
@@ -281,7 +286,9 @@ export const WEAPON_STYLES: Record<WeaponType, WeaponStyle> = {
   rapier: {
     calm: RAPIER_CALM,
     guard: RAPIER_GUARD,
-    run: { ...RAPIER_CALM, lean: 17, headPitch: -10, armYaw: 86, reach: 0.2, gripY: 0.5, bladeYaw: 14, bladePitch: 14, offX: -0.14, offY: 0.04, offZ: 0.07 },
+    run: RAPIER_RUN,
+    // La mano izquierda sigue a la espalda, igual que en guardia.
+    guardRun: { ...RAPIER_RUN, offX: -0.03, offY: 0.13, offZ: -0.135 },
     // Un giro corto de muñeca que se lleva la punta enemiga.
     parry: [
       light(0.28, "out", { lean: 2, twist: -38, armYaw: -12, reach: 0.25, gripY: 0.6, bladeYaw: 26, bladePitch: -60, headYaw: 36 }),

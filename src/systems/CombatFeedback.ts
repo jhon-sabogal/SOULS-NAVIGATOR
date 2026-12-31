@@ -150,6 +150,12 @@ export class CombatFeedback {
         this.feel(event.enemy?.isMassive ? feedback.heavyParry : feedback.parry);
         hud.showMessage("¡Parry!", "#8fd8ff", combat.vulnerableSeconds);
         break;
+      case "parryDeflect":
+        vfx.playImpact("deflect", position);
+        audio.play("deflect", { power: event.enemy?.isMassive ? 1 : 0 });
+        this.feel(feedback.deflect);
+        hud.showMessage("Desviado: otro parry rompe el combo", "#ffe0a0", 0.9);
+        break;
       case "parryFailed":
         this.hurt(event);
         hud.showMessage("Parry fallido", "#d8a08a");

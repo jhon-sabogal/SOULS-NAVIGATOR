@@ -21,8 +21,6 @@ export interface BossVisualState {
   isStunned: boolean;
   isBurning: boolean;
   isHit: boolean;
-  /** Retomará la combinación tras el parry. */
-  hasPendingStrike: boolean;
   stateProgress: number;
   /** 0 entero, 1 hecho sombra: solo se ve la hoja. */
   shadowLevel: number;
@@ -251,8 +249,6 @@ export class BossEffects {
       edge = strike.isLink ? color.scale(0.5) : Color3.Black();
     } else if (state.shadowLevel > 0) {
       edge = CORRUPTION[state.phase].scale(1.2);
-    } else if (state.isVulnerable && state.hasPendingStrike) {
-      edge = PARRYABLE.scale(0.45 + 0.25 * Math.sin(this.time * 9));
     } else if (state.isVulnerable) {
       edge = Color3.Black();
     }

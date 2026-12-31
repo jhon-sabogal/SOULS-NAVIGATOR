@@ -108,6 +108,16 @@ export const COMBAT_SOUNDS = {
       s.noise({ filter: "lowpass", from: 1800, to: 90, seconds: 0.4, gain: 0.7 });
     },
   },
+  /** Desvía el golpe pero no rompe la combinación: acero contra acero, seco y sin la quinta que canta. */
+  deflect: {
+    play: (s, { pitch, power }) => {
+      const heavy = power > 0.5;
+      s.noise({ filter: "highpass", from: 6200, to: 3000, seconds: 0.05, gain: 0.7 });
+      s.ring((heavy ? 520 : 930) * pitch, heavy ? 0.5 : 0.28, heavy ? 0.3 : 0.24);
+      s.tone({ type: "triangle", from: (heavy ? 260 : 410) * pitch, to: heavy ? 120 : 230, seconds: 0.12, gain: 0.45 });
+      s.tone({ from: heavy ? 120 : 150, to: 46, seconds: heavy ? 0.34 : 0.18, gain: heavy ? 0.9 : 0.55 });
+    },
+  },
   /** El arma rebota: sordo y sin brillo. */
   protected: {
     play: (s, { pitch }) => {

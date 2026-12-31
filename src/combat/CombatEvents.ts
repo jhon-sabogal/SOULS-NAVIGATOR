@@ -22,6 +22,7 @@ export type CombatEventType =
   | "unparryableWarning"
   | "parryStart"
   | "parrySuccess"
+  | "parryDeflect"
   | "parryFailed"
   | "unparryableHit"
   | "playerHit"

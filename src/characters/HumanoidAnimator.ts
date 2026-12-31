@@ -55,6 +55,9 @@ export class HumanoidAnimator {
   private readonly result: Pose;
   private readonly target: Pose;
   private runStance: Pose | null = null;
+  /** Cuánto acompañan los brazos a los pasos, de 0 a 1, y a cuánto va. */
+  private armSwing = 1;
+  private wantedArmSwing = 1;
   private motionId = "";
   private time = 0;
   private flinch = 0;
@@ -86,10 +89,14 @@ export class HumanoidAnimator {
     this.rig.apply(stance);
   }
 
-  /** Postura a la que vuelve cuando no hace nada y, si es distinta, la que lleva al correr. */
-  public setStance(stance: Pose, runStance: Pose | null = null): void {
+  /**
+   * Postura a la que vuelve cuando no hace nada y, si es distinta, la que lleva al correr. Con
+   * `armSwing` a 0 los brazos se quedan quietos en ella aunque dé pasos.
+   */
+  public setStance(stance: Pose, runStance: Pose | null = null, armSwing = 1): void {
     this.stance = stance;
     this.runStance = runStance;
+    this.wantedArmSwing = armSwing;
   }
 
   public update(dt: number, motion: Motion, gait: Gait): void {
@@ -101,6 +108,7 @@ export class HumanoidAnimator {
       Object.assign(this.start, this.current);
     }
     this.updateTarget();
+    this.armSwing += (this.wantedArmSwing - this.armSwing) * damp(9, dt);
     if (motion.keys) {
       sampleClip(motion.keys, this.start, motion.at, this.current);
       if (motion.recovery > 0) {
@@ -168,7 +176,7 @@ export class HumanoidAnimator {
     pose.hipZ -= this.flinch * 0.02;
     pose.tilt += this.bank;
 
-    const { strength, running, stride } = this;
+    const { strength, running, stride, armSwing } = this;
     if (strength < 0.01) return;
     const angle = this.cycle * Math.PI * 2;
     const half = this.getDuty() * Math.PI;
@@ -182,9 +190,9 @@ export class HumanoidAnimator {
     pose.hipX -= weight * 0.012 * (1 - running * 0.6);
     pose.twist -= lead * Scalar.Lerp(4, 8, running);
     pose.tilt -= weight * stride.sway;
-    pose.offZ -= lead * Scalar.Lerp(0.04, 0.11, running);
-    pose.offY += Math.abs(lead) * 0.02 * running;
-    pose.armYaw -= lead * 9 * (1 - pose.twoHanded);
+    pose.offZ -= lead * Scalar.Lerp(0.04, 0.11, running) * armSwing;
+    pose.offY += Math.abs(lead) * 0.02 * running * armSwing;
+    pose.armYaw -= lead * 9 * (1 - pose.twoHanded) * armSwing;
   }
 
   private getDuty(): number {

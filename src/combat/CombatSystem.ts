@@ -302,16 +302,18 @@ export class CombatSystem {
     const hit = { amount: attack.damage, isParryable: attack.isParryable, sourceId: enemy.id };
     const multiplier = 1 - player.stats.derived.damageReduction;
 
+    const { light, heavy, deflect } = GameConfig.combat.playerPush;
     if (result === "success") {
-      enemy.becomeVulnerable();
-      player.onParrySuccess();
+      const isBreak = enemy.takeParry();
+      player.onParrySuccess(isBreak ? Vector3.Zero() : getPushDirection(enemy, player).scaleInPlace(deflect));
       this.damage.apply(player.stats.health, {
         ...hit,
-        multiplier: multiplier * weapons.active.stats.parryDamageLeakRatio,
+        // Romper una combinación pide dos parries: el que solo desvía deja pasar la mitad.
+        multiplier: multiplier * weapons.active.stats.parryDamageLeakRatio * (isBreak ? 1 : 0.5),
       });
       rhythm.register();
-      this.onEvent({ ...event, type: "parrySuccess" });
-      if (ultimate.addParry(rhythm.multiplier)) {
+      this.onEvent({ ...event, type: isBreak ? "parrySuccess" : "parryDeflect" });
+      if (ultimate.addParry(rhythm.multiplier, isBreak)) {
         this.emitAtPlayer("ultimateReady", { weapon: weapons.active.type });
       }
       // El bastón deja pasar daño: el parry podría ser mortal.
@@ -319,7 +321,6 @@ export class CombatSystem {
     } else {
       this.damage.apply(player.stats.health, { ...hit, multiplier });
       rhythm.break();
-      const { light, heavy } = GameConfig.combat.playerPush;
       player.onHit(getPushDirection(enemy, player).scaleInPlace(event.isHeavy ? heavy : light));
       if (result === "unparryable") this.onEvent({ ...event, type: "unparryableHit" });
       else this.onEvent({ ...event, type: triedParry ? "parryFailed" : "playerHit" });

@@ -97,6 +97,8 @@ export const GameConfig = {
     parryWindowSeconds: 0.25,
     parryRecoverySeconds: 0.35,
     parryStaminaCost: 12,
+    /** Parries que hacen falta para romper la combinación de un jefe a la que aún le quedan golpes. */
+    bossComboParries: 2,
     vulnerableSeconds: 1.8,
     vulnerableDamageMultiplier: 2,
     playerStaggerSeconds: 0.36,
@@ -113,14 +115,16 @@ export const GameConfig = {
     /** Parte del aturdimiento, y de la recuperación de un parry fallido, tras la que ya se puede rodar. */
     staggerEscapeRatio: 0.55,
     parryEscapeRatio: 0.35,
+    /** Parte de la recuperación de una curación tras la que ya se puede rodar. */
+    healEscapeRatio: 0.5,
     /** Tiempo tras un ataque normal en el que el siguiente continúa el combo. */
     comboResetSeconds: 0.7,
     /** Sin objetivo fijado, el golpe busca a quien esté a menos de estos metros y grados. */
     swingAssist: { distance: 4.2, angleDegrees: 70 },
-    /** Metros por segundo con que un golpe empuja al jugador. */
-    playerPush: { light: 5.5, heavy: 10 },
+    /** Metros por segundo con que un golpe empuja al jugador, y lo que lo hace retroceder desviar uno. */
+    playerPush: { light: 5.5, heavy: 10, deflect: 2.6 },
     impactHeight: 1.15,
-    wandParryDamageLeakRatio: 0.25,
+    wandParryDamageLeakRatio: 0.15,
   },
   dodge: {
     staminaCost: 20,
@@ -153,6 +157,7 @@ export const GameConfig = {
     maxCharge: 100,
     chargePerDamage: 0.2,
     chargePerParry: 15,
+    chargePerDeflect: 6,
     /** Encadenar golpes y parries sin recibir daño carga más deprisa, hasta este factor. */
     rhythm: { stepBonus: 0.1, maxBonus: 0.5, seconds: 2.5 },
     /** Sin enemigos a esta distancia no se activa, para no gastarla por error. */
@@ -251,6 +256,11 @@ export const GameConfig = {
     heavyParry: {
       time: { scale: 0.07, holdSeconds: 0.17, recoverySeconds: 0.38 },
       shake: { intensity: 0.2, seconds: 0.4 },
+    },
+    /** Desviar un golpe sin romper la combinación: apenas frena, para no perder el ritmo del siguiente. */
+    deflect: {
+      time: { scale: 0.05, holdSeconds: 0.05, recoverySeconds: 0 },
+      shake: { intensity: 0.07, seconds: 0.16 },
     },
     bossStep: { intensity: 0.035, seconds: 0.16 },
     bossSlam: { intensity: 0.17, seconds: 0.4 },

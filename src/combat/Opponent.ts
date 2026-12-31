@@ -55,8 +55,11 @@ export interface Opponent extends CharacterBody {
   /** Sus choques suenan y se sienten más pesados. */
   readonly isMassive: boolean;
   readonly substance: Substance;
-  /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
-  becomeVulnerable(): void;
+  /**
+   * Encaja un parry. Si lo rompe, interrumpe el ataque, abre la ventana de contraataque y devuelve true;
+   * si no, solo ha desviado el golpe y la combinación sigue.
+   */
+  takeParry(): boolean;
   stun(seconds: number): void;
   /** Reacción a un golpe; el daño ya se ha aplicado. Sin `impact` es daño que no empuja, como el fuego. */
   onHit(impact?: HitImpact): void;

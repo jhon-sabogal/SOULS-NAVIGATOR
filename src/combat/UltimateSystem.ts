@@ -26,9 +26,10 @@ export class UltimateSystem {
     return this.add(damage * GameConfig.ultimate.chargePerDamage * rhythm);
   }
 
-  /** `rhythm` es el factor del ritmo de combate. Devuelve true si se acaba de llenar. */
-  public addParry(rhythm: number): boolean {
-    return this.add(GameConfig.ultimate.chargePerParry * rhythm);
+  /** `isBreak`: ha dejado vulnerable al rival, en vez de solo desviar el golpe. */
+  public addParry(rhythm: number, isBreak: boolean): boolean {
+    const { chargePerParry, chargePerDeflect } = GameConfig.ultimate;
+    return this.add((isBreak ? chargePerParry : chargePerDeflect) * rhythm);
   }
 
   /** Gasta la barra; devuelve false si aún no estaba llena. */

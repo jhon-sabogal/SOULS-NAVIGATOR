@@ -53,6 +53,7 @@ El color dice qué hacer, siempre igual en enemigos y jefes:
 
 - **Armas**: la espada pesada hace mucho daño, pero compromete: es lenta y gasta mucha stamina. La katana encadena golpes cortos. El bastón pelea a distancia, y su parry deja pasar parte del daño.
 - **Definitivas**: cada arma guarda su propia carga, que sube con el daño, los parries y al encadenar acciones sin recibir golpes. La barra bajo el arma muestra la de la que se lleva en la mano, y solo se gasta si hay un enemigo cerca.
+- **Curarse**: beber o curarse con el bastón es una apuesta, como atacar: mientras dura no se puede parar, golpear ni rodar, y no se puede empezar en mitad de un golpe.
 - **Stamina**: atacar, parar, rodar y lanzar hechizos la gastan. Correr solo la gasta en combate. Si llega a cero hay que esperar a recuperar una parte.
 - **Personaje**: la experiencia se reparte en vida, stamina, fuerza (espada pesada), destreza (katana), magia (bastón y curación) y defensa. Al morir se queda donde caíste, bajo una columna de luz verde: si llegas hasta allí, la recuperas.
 
@@ -81,11 +82,11 @@ Se puede ir a por cualquiera desde el principio y en el orden que se quiera. Cad
 | --- | --- | --- |
 | Pone a prueba | Reflejos y lectura de combinaciones | Paciencia, distancia y stamina |
 | Vida | 1500 | 1650 |
-| Experiencia | 1200 | 1500 |
+| Experiencia | 1740 | 2175 |
 | Ataque especial | Estocada larga: apártate de la línea roja. Barrido a ras de suelo: rueda o sal del círculo rojo | Cataclismo y pisotón sísmico: aléjate, o rueda hacia el jefe cuando llegue la onda. Tres golpes al suelo, cada uno más ancho y siempre al mismo ritmo |
 
 - **Dos fases**: al llegar a la mitad de la vida se detienen, no se les puede herir y vuelven con ataques nuevos. Ocurre una sola vez por combate.
-- **Parry**: todos los golpes con brillo dorado lo admiten y todos dejan al jefe vulnerable el mismo tiempo. Si se para un golpe a mitad de una combinación, el jefe termina los que le faltan al recuperarse, siempre con tiempo para reaccionar.
+- **Parry**: todos los golpes con brillo dorado lo admiten. Un golpe suelto, o el último de una combinación, se corta con uno y deja al jefe vulnerable. A mitad de una combinación hacen falta dos: el primero solo desvía el golpe y el segundo la rompe entera. A los enemigos comunes les basta con uno.
 - **Especiales**: brillo rojo, señal en el suelo y un sonido propio; la música baja para que se oiga. No admiten parry.
 - **El Caballero Veloz** también patea: se enciende la pierna en vez de la espada, y admite parry igual. A veces aguanta el golpe unos instantes para que te precipites, y tras algunas caídas sigue atacando. En la segunda fase se hace sombra y te rodea: sigue la hoja magenta.
 - **El Caballero Colosal** golpea a tres ritmos: rápido, con la espada baja al costado; normal; y retrasado, con la espada en alto y quieta. Si al acabar un golpe la mantiene levantada y encendida, la combinación sigue; si la clava, apaga el filo y jadea, es tu turno. Quedarse a su espalda no sirve: a los dos segundos y medio se gira barriendo.

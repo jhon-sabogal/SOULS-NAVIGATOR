@@ -46,13 +46,17 @@ interface BufferedAction {
 
 /** Metros que quedan entre el jugador y el rival al terminar el paso de un golpe. */
 const SWING_GAP = 0.5;
+/** Beber o curarse con el bastón. */
+const isHeal = ({ usesPotion, spell }: AttackDefinition): boolean => usesPotion === true || spell === "heal";
+
 /** Lo que se mete el golpe más allá de su alcance justo, para que no falle por un palmo. */
 const SWING_MARGIN = 0.45;
 
 /**
  * Acciones de combate del jugador: ataques, hechizos, definitiva, pociones, parry, esquiva y cambio de arma.
  * Una acción pedida mientras se está ocupado se recuerda un momento y sale en cuanto se puede. Rodar y
- * parar mandan sobre lo demás: cortan el principio de un golpe y casi toda su recuperación.
+ * parar mandan sobre lo demás: cortan el principio de un golpe y casi toda su recuperación. Curarse, en
+ * cambio, compromete: ni empieza en mitad de un golpe ni se puede cortar con nada hasta que termina.
  */
 export class PlayerCombat {
   public readonly attack = new AttackRunner();
@@ -127,7 +131,7 @@ export class PlayerCombat {
   /** Bebiendo o curándose con el bastón. */
   public get isHealing(): boolean {
     const { current, phase } = this.attack;
-    return current !== null && phase !== "recovery" && (current.usesPotion === true || current.spell === "heal");
+    return current !== null && phase !== "recovery" && isHeal(current);
   }
 
   /** Está golpeando cuerpo a cuerpo y aún puede corregir hacia dónde. */
@@ -147,6 +151,8 @@ export class PlayerCombat {
     if (this.dodge.kind) return this.dodge.progress >= GameConfig.dodge.cancelRatio;
     const { current, phase, phaseProgress } = this.attack;
     if (!current) return true;
+    if (isHeal(current)) return action === "dodge" && phase === "recovery" && phaseProgress >= cfg.healEscapeRatio;
+    if (action === "potion" || action === "heal") return false;
     if (phase === "recovery") return phaseProgress >= (isEvasive ? cfg.evadeCancelRatio : cfg.recoveryCancelRatio);
     // La definitiva ya está pagada: no se amaga.
     return isEvasive && phase === "windup" && current.kind !== "ultimate" && phaseProgress < cfg.feintRatio;

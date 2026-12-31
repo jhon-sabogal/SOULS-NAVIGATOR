@@ -31,7 +31,7 @@ const strike = (clip: StrikeClip, attack: Timing, options: Movement = {}): BossS
 });
 
 /** Recuperación de los golpes que enlazan con otro. */
-const LINK = 0.07;
+const LINK = 0.05;
 
 /** Enlaza con otro golpe, con la preparación que le toque en esa combinación. */
 const link = (step: BossStrike, windupSeconds: number, changes: Partial<AttackDefinition> = {}): BossStrike => ({
@@ -40,14 +40,14 @@ const link = (step: BossStrike, windupSeconds: number, changes: Partial<AttackDe
   attack: { ...step.attack, id: `${step.attack.id}_link`, windupSeconds, recoverySeconds: LINK, ...changes },
 });
 
-// --- Espada ------------------------------------------------------------------------------------------
+// --- Espada: los remates ligeros apenas lo frenan; los pesados son el turno del jugador -----------------
 
-const SLASH = strike(CUT_LEFT, { id: "swift_slash", damage: 18, windupSeconds: 0.5, recoverySeconds: 0.75 });
-const BACKHAND = strike(CUT_RIGHT, { id: "swift_backhand", damage: 18, windupSeconds: 0.42, recoverySeconds: 0.9 });
+const SLASH = strike(CUT_LEFT, { id: "swift_slash", damage: 18, windupSeconds: 0.46, recoverySeconds: 0.6 });
+const BACKHAND = strike(CUT_RIGHT, { id: "swift_backhand", damage: 18, windupSeconds: 0.4, recoverySeconds: 0.62 });
 const DIAGONAL = strike(DIAGONAL_LEFT, { id: "swift_diagonal", damage: 17, windupSeconds: 0.5, recoverySeconds: 0.85, arcDegrees: 110 });
 const RISE = strike(UPPERCUT, { id: "swift_uppercut", damage: 15, windupSeconds: 0.5, recoverySeconds: 0.8, arcDegrees: 90 });
 const RISE_BACK = strike(UPPERCUT_RIGHT, { id: "swift_uppercutBack", damage: 15, windupSeconds: 0.4, recoverySeconds: 0.8, arcDegrees: 90 });
-const CLEAVE = strike(CHOP, { id: "swift_return", kind: "heavy", damage: 20, windupSeconds: 0.52, recoverySeconds: 1.15, arcDegrees: 70, range: 2.4 });
+const CLEAVE = strike(CHOP, { id: "swift_return", kind: "heavy", damage: 20, windupSeconds: 0.48, recoverySeconds: 1.1, arcDegrees: 70, range: 2.4 });
 /** Aguanta la espada quieta en lo alto: quien se precipita recibe el golpe. */
 const LATE_CLEAVE = strike(
   hold(CHOP),
@@ -72,13 +72,13 @@ const createStab = (id: string, windupSeconds: number, distance = 4.6): BossStri
     },
     { advance: { distance, from: 0.82, to: 1.5 }, lockAt: 0.76 },
   );
-const STAB = createStab("swift_thrust", 0.58);
+const STAB = createStab("swift_thrust", 0.54);
 
 /** Cortes de la floritura: poco daño cada uno y muy seguidos. */
 const FLURRY = [CUT_LEFT, CUT_RIGHT, DIAGONAL_LEFT, DIAGONAL_RIGHT, CUT_LEFT].map((clip, i) =>
   strike(
     clip,
-    { id: `swift_flurry${i + 1}`, damage: 9, windupSeconds: i === 0 ? 0.55 : 0.34, activeSeconds: 0.1, recoverySeconds: LINK },
+    { id: `swift_flurry${i + 1}`, damage: 9, windupSeconds: i === 0 ? 0.5 : 0.33, activeSeconds: 0.1, recoverySeconds: LINK },
     { isLink: true, turnRate: 10, advance: { distance: 2, from: 0.3, to: 1.5 } },
   ),
 );
@@ -130,11 +130,11 @@ const kick = (clip: StrikeClip, attack: Timing, distance = 2): BossStrike =>
   strike(clip, { range: 1.8, arcDegrees: 130, ...attack }, { isKick: true, advance: { distance, from: 0.45, to: 1.4 } });
 
 const HIGH_KICK = kick(ROUNDHOUSE, { id: "swift_roundhouse", damage: 13, windupSeconds: 0.52, recoverySeconds: 0.8 });
-const SWEEP_KICK = kick(LOW_KICK, { id: "swift_lowKick", damage: 14, windupSeconds: 0.44, recoverySeconds: 0.95, arcDegrees: 200 });
+const SWEEP_KICK = kick(LOW_KICK, { id: "swift_lowKick", damage: 14, windupSeconds: 0.42, recoverySeconds: 0.66, arcDegrees: 200 });
 const HEEL_KICK = kick(BACK_KICK, { id: "swift_backKick", damage: 12, windupSeconds: 0.4, recoverySeconds: 0.8 });
 const PUSH_KICK = kick(
   THRUST_KICK,
-  { id: "swift_pushKick", kind: "heavy", damage: 23, windupSeconds: 0.6, recoverySeconds: 1.25, range: 1.95, arcDegrees: 50 },
+  { id: "swift_pushKick", kind: "heavy", damage: 23, windupSeconds: 0.56, recoverySeconds: 1.2, range: 1.95, arcDegrees: 50 },
   3,
 );
 
@@ -200,11 +200,11 @@ const PHANTOM_BLADES = strike(
 
 /** Se deshace en sombra y rodea al jugador; la hoja sigue a la vista y delata por dónde va. */
 const SHADOW_STEP: BossManeuver = { kind: "maneuver", move: "shadow", prepareSeconds: 0.24, seconds: 0.6, recoverySeconds: 0.05, speed: 15.5 };
-const SIDESTEP: BossManeuver = { kind: "maneuver", move: "sidestep", prepareSeconds: 0.05, seconds: 0.32, recoverySeconds: 0.03, speed: 10 };
+const SIDESTEP: BossManeuver = { kind: "maneuver", move: "sidestep", prepareSeconds: 0.04, seconds: 0.28, recoverySeconds: 0.02, speed: 11.5 };
 const RETREAT: BossManeuver = { kind: "maneuver", move: "retreat", prepareSeconds: 0.03, seconds: 0.3, recoverySeconds: 0.2, speed: 11.5 };
 /** Salto atrás del que sale atacando. */
-const HOP_BACK: BossManeuver = { ...RETREAT, recoverySeconds: 0.03, speed: 10 };
-const DASH: BossManeuver = { kind: "maneuver", move: "rush", prepareSeconds: 0.22, seconds: 1.2, recoverySeconds: 0, speed: 12.5, turnRate: 4, stopDistance: 3 };
+const HOP_BACK: BossManeuver = { ...RETREAT, seconds: 0.26, recoverySeconds: 0.02, speed: 11.5 };
+const DASH: BossManeuver = { kind: "maneuver", move: "rush", prepareSeconds: 0.18, seconds: 1.2, recoverySeconds: 0, speed: 13.5, turnRate: 4, stopDistance: 3 };
 const DASH_CUT = strike(
   DIAGONAL_LEFT,
   { id: "swift_dashCut", damage: 22, windupSeconds: 0.4, recoverySeconds: 1, arcDegrees: 110 },
@@ -229,50 +229,49 @@ export const SWIFT_KNIGHT: BossDefinition = {
   arenaRadius: 19.5,
   awakenDistance: 12,
   maxHealth: 1500,
-  experience: 1200,
+  experience: 1740,
   height: 2,
   radius: 0.45,
   isMassive: false,
   stances: { 1: STANCE, 2: FIERCE_STANCE },
   states: createSwiftStates(STANCE, FIERCE_STANCE),
   movement: {
-    walkSpeed: 4.4,
-    runSpeed: 8.4,
-    strafeSpeed: 3.4,
-    acceleration: 14,
-    turnRate: 9,
+    walkSpeed: 5,
+    runSpeed: 9.4,
+    strafeSpeed: 4.3,
+    acceleration: 20,
+    turnRate: 10,
     near: 2.6,
     far: 4,
     run: 6,
   },
-  rest: { 1: [0.25, 0.6], 2: [0.12, 0.4] },
+  rest: { 1: [0.05, 0.28], 2: [0, 0.12] },
   phaseTwo: { windup: 0.88, damage: 1.15, range: 1, speed: 1.1 },
   awakenSeconds: 1.7,
   transitionSeconds: 2.8,
   deathSeconds: 3.4,
-  minResumeWindup: 0.5,
   specialGapSeconds: 16,
   chase: {
-    step: { kind: "maneuver", move: "rush", prepareSeconds: 0.06, seconds: 0.6, recoverySeconds: 0, speed: 13, turnRate: 9, stopDistance: 2.6 },
+    step: { kind: "maneuver", move: "rush", prepareSeconds: 0.06, seconds: 0.6, recoverySeconds: 0, speed: 14, turnRate: 9, stopDistance: 2.6 },
     beyond: 4.6,
   },
   punish: { reactionSeconds: 0.12, cooldownSeconds: 6 },
   retreat: { step: RETREAT, triggerDistance: 3.4, reactionSeconds: 0.1, cooldownSeconds: 5, counter: [STAB] },
   evade: { step: SIDESTEP, minDistance: 4.5, reactionSeconds: 0.18, cooldownSeconds: 3.2 },
-  reposition: [SIDESTEP, null, HOP_BACK, SIDESTEP, null],
+  reposition: [SIDESTEP, HOP_BACK, null, SIDESTEP, SIDESTEP],
   patterns: [
     // Golpes sueltos y combinaciones de dos o tres: mantienen la presión entre las largas.
-    { id: "slash", steps: [SLASH], phases: [1], ...CLOSE, weight: 1.4, cooldownSeconds: 2.5 },
+    { id: "slash", steps: [SLASH], phases: [1], ...CLOSE, weight: 0.8, cooldownSeconds: 4 },
     { id: "thrust", steps: [STAB], phases: [1, 2], minDistance: 3, maxDistance: 6.6, weight: 1.8, cooldownSeconds: 4, isPunish: true },
-    { id: "doubleCut", steps: [link(DIAGONAL, 0.5), BACKHAND], phases: [1], ...CLOSE, weight: 2, cooldownSeconds: 3.5 },
+    { id: "doubleCut", steps: [link(DIAGONAL, 0.46), BACKHAND], phases: [1], ...CLOSE, weight: 1.6, cooldownSeconds: 3.5 },
     // Empieza igual que la anterior, pero todavía queda una estocada.
-    { id: "doubleCutThrust", steps: [link(DIAGONAL, 0.5), link(BACKHAND, 0.42), createStab("swift_lastThrust", 0.56)], phases: [1, 2], ...CLOSE, weight: 2.2, cooldownSeconds: 6 },
+    { id: "doubleCutThrust", steps: [link(DIAGONAL, 0.46), link(BACKHAND, 0.38), createStab("swift_lastThrust", 0.52)], phases: [1, 2], ...CLOSE, weight: 2.2, cooldownSeconds: 6 },
     {
       id: "tripleCut",
       steps: [
-        link(SLASH, 0.48, { damage: 12 }),
-        link(createStab("swift_shortThrust", 0.4, 2.6), 0.4, { damage: 14 }),
-        strike(DIAGONAL_LEFT, { id: "swift_tripleEnd", damage: 20, windupSeconds: 0.46, recoverySeconds: 1.1, arcDegrees: 110 }),
+        link(SLASH, 0.44, { damage: 12 }),
+        link(createStab("swift_shortThrust", 0.38, 2.6), 0.38, { damage: 14 }),
+        strike(DIAGONAL_LEFT, { id: "swift_tripleEnd", damage: 20, windupSeconds: 0.42, recoverySeconds: 1.1, arcDegrees: 110 }),
       ],
       phases: [1, 2],
       ...CLOSE,
@@ -283,7 +282,7 @@ export const SWIFT_KNIGHT: BossDefinition = {
       // Tras el primer corte aguanta la espada quieta: quien se precipita recibe el segundo.
       id: "lateCut",
       steps: [
-        link(SLASH, 0.48, { damage: 12 }),
+        link(SLASH, 0.44, { damage: 12 }),
         strike(hold(CUT_RIGHT), { id: "swift_lateCut", damage: 21, windupSeconds: 0.92, recoverySeconds: 1.05 }, { advance: { distance: 2.8, from: 0.84, to: 1.5 }, lockAt: 0.86 }),
       ],
       phases: [1, 2],
@@ -291,17 +290,21 @@ export const SWIFT_KNIGHT: BossDefinition = {
       weight: 2,
       cooldownSeconds: 7,
     },
+    // Tres cortes a toda velocidad y uno que cierra: la floritura de la segunda fase, en pequeño.
+    { id: "quickCuts", steps: [FLURRY[0], FLURRY[1], FLURRY[2], BACKHAND], phases: [1], ...CLOSE, weight: 2.4, cooldownSeconds: 7 },
+    // Un tajo por cada lado y la estocada: entre uno y otro cambia de sitio.
+    { id: "crossCuts", steps: [link(SLASH, 0.42), SIDESTEP, link(BACKHAND, 0.38), SIDESTEP, STAB], phases: [1, 2], ...CLOSE, weight: 2.4, cooldownSeconds: 8 },
     // Dos tajos que suben y uno que baja.
-    { id: "risingCuts", steps: [link(RISE, 0.5), link(RISE_BACK, 0.4), CLEAVE], phases: [1, 2], ...CLOSE, weight: 2.2, cooldownSeconds: 7 },
-    { id: "hitAndRun", steps: [link(SLASH, 0.46), HOP_BACK, createStab("swift_returnThrust", 0.5, 5.2)], phases: [1, 2], ...CLOSE, weight: 2, cooldownSeconds: 8 },
-    { id: "flankSlash", steps: [SIDESTEP, link(SLASH, 0.44), BACKHAND], phases: [1], minDistance: 1.5, maxDistance: 5.5, weight: 1.8, cooldownSeconds: 7 },
+    { id: "risingCuts", steps: [link(RISE, 0.46), link(RISE_BACK, 0.38), CLEAVE], phases: [1, 2], ...CLOSE, weight: 2.2, cooldownSeconds: 7 },
+    { id: "hitAndRun", steps: [link(SLASH, 0.42), HOP_BACK, createStab("swift_returnThrust", 0.46, 5.2)], phases: [1, 2], ...CLOSE, weight: 2, cooldownSeconds: 8 },
+    { id: "flankSlash", steps: [SIDESTEP, link(SLASH, 0.4), BACKHAND], phases: [1], minDistance: 1.5, maxDistance: 5.5, weight: 1.8, cooldownSeconds: 7 },
     { id: "flankThrust", steps: [SIDESTEP, STAB], phases: [1, 2], minDistance: 2.5, maxDistance: 6, weight: 1.3, cooldownSeconds: 8 },
 
     // Patadas: alto y bajo, y la cadena de cinco.
-    { id: "highLowKicks", steps: [link(HIGH_KICK, 0.52), SWEEP_KICK], phases: [1], ...CLOSE, weight: 2, cooldownSeconds: 5 },
+    { id: "highLowKicks", steps: [link(HIGH_KICK, 0.48), SWEEP_KICK], phases: [1], ...CLOSE, weight: 2, cooldownSeconds: 5 },
     {
       id: "kickChain",
-      steps: [link(HIGH_KICK, 0.52), link(HEEL_KICK, 0.42), link(SWEEP_KICK, 0.44), link({ ...HIGH_KICK, attack: { ...HIGH_KICK.attack, id: "swift_roundhouse2" } }, 0.44), PUSH_KICK],
+      steps: [link(HIGH_KICK, 0.48), link(HEEL_KICK, 0.38), link(SWEEP_KICK, 0.4), link({ ...HIGH_KICK, attack: { ...HIGH_KICK.attack, id: "swift_roundhouse2" } }, 0.4), PUSH_KICK],
       phases: [1, 2],
       ...CLOSE,
       weight: 2.2,
@@ -309,14 +312,14 @@ export const SWIFT_KNIGHT: BossDefinition = {
     },
 
     // Por el aire: aterrizar nunca es el final.
-    { id: "leapKick", steps: [link(LEAP_CUT, 0.82), SWEEP_KICK], phases: [1], ...LEAPING, weight: 2.4, cooldownSeconds: 6 },
-    { id: "leapUppercut", steps: [link(LEAP_CUT, 0.82), link(RISE, 0.44), CLEAVE], phases: [1, 2], ...LEAPING, weight: 2, cooldownSeconds: 9 },
-    { id: "knifeDive", steps: [LEAPING_KNIVES, link(DIVE, 0.98), SWEEP_KICK], phases: [1, 2], minDistance: 1.2, maxDistance: 7, weight: 2.2, cooldownSeconds: 11 },
+    { id: "leapKick", steps: [link(LEAP_CUT, 0.78), SWEEP_KICK], phases: [1], ...LEAPING, weight: 2.4, cooldownSeconds: 6 },
+    { id: "leapUppercut", steps: [link(LEAP_CUT, 0.78), link(RISE, 0.4), CLEAVE], phases: [1, 2], ...LEAPING, weight: 2, cooldownSeconds: 9 },
+    { id: "knifeDive", steps: [LEAPING_KNIVES, link(DIVE, 0.92), SWEEP_KICK], phases: [1, 2], minDistance: 1.2, maxDistance: 7, weight: 2.2, cooldownSeconds: 11 },
 
     // De lejos: nadie descansa a distancia.
-    { id: "dashCut", steps: [DASH, link(DASH_CUT, 0.4), BACKHAND], phases: [1], ...FAR, weight: 3.6, cooldownSeconds: 4, isPunish: true },
+    { id: "dashCut", steps: [DASH, link(DASH_CUT, 0.38), BACKHAND], phases: [1], ...FAR, weight: 3.6, cooldownSeconds: 4, isPunish: true },
     { id: "knives", steps: [THROW, DASH, DASH_CUT], phases: [1], minDistance: 6, maxDistance: 22, weight: 2.4, cooldownSeconds: 9, isPunish: true },
-    { id: "dive", steps: [link(DIVE, 0.98), BACKHAND], phases: [1], minDistance: 4.5, maxDistance: 11, weight: 1.8, cooldownSeconds: 9, isPunish: true },
+    { id: "dive", steps: [link(DIVE, 0.92), BACKHAND], phases: [1], minDistance: 4.5, maxDistance: 11, weight: 1.8, cooldownSeconds: 9, isPunish: true },
     // Cuatro vueltas y el barrido rojo; en la segunda fase, cinco.
     { id: "deadlySpin", steps: danceOfDeath(4), phases: [1], minDistance: 1.5, maxDistance: 6, weight: 2.2, cooldownSeconds: 26 },
 
@@ -334,10 +337,10 @@ export const SWIFT_KNIGHT: BossDefinition = {
       // Dos barridos bajos seguidos y una patada que se hace esperar.
       id: "kickStorm",
       steps: [
-        link(HIGH_KICK, 0.5),
-        link(SWEEP_KICK, 0.44),
-        link({ ...SWEEP_KICK, attack: { ...SWEEP_KICK.attack, id: "swift_lowKick2" } }, 0.4),
-        link(HEEL_KICK, 0.42),
+        link(HIGH_KICK, 0.47),
+        link(SWEEP_KICK, 0.41),
+        link({ ...SWEEP_KICK, attack: { ...SWEEP_KICK.attack, id: "swift_lowKick2" } }, 0.38),
+        link(HEEL_KICK, 0.39),
         { ...PUSH_KICK, clip: hold(THRUST_KICK), attack: { ...PUSH_KICK.attack, id: "swift_latePushKick", windupSeconds: 0.95 } },
       ],
       phases: [2],
@@ -345,23 +348,23 @@ export const SWIFT_KNIGHT: BossDefinition = {
       weight: 2.4,
       cooldownSeconds: 11,
     },
-    { id: "leapShock", steps: [link(LEAP_CUT, 0.82), link(SHOCK, 0.5), link(RISE, 0.42), CLEAVE], phases: [2], ...LEAPING, weight: 2.8, cooldownSeconds: 9 },
+    { id: "leapShock", steps: [link(LEAP_CUT, 0.78), link(SHOCK, 0.48), link(RISE, 0.4), CLEAVE], phases: [2], ...LEAPING, weight: 2.8, cooldownSeconds: 9 },
     { id: "shadowThrust", steps: [SHADOW_STEP, link(createStab("swift_shadowThrust", 0.78), 0.78), BACKHAND], phases: [2], minDistance: 1.5, maxDistance: 9, weight: 2.2, cooldownSeconds: 12, isPunish: true },
     { id: "shadowFlurry", steps: [SHADOW_STEP, FLURRY[0], FLURRY[1], FLURRY[2], SIDESTEP, STAB], phases: [2], minDistance: 1.5, maxDistance: 9, weight: 2.2, cooldownSeconds: 14 },
     {
       id: "thrustDance",
-      steps: [link(STAB, 0.55), HOP_BACK, link(createStab("swift_secondThrust", 0.55, 5), 0.55), SIDESTEP, createStab("swift_thirdThrust", 0.6, 5.4)],
+      steps: [link(STAB, 0.52), HOP_BACK, link(createStab("swift_secondThrust", 0.5, 5), 0.5), SIDESTEP, createStab("swift_thirdThrust", 0.55, 5.4)],
       phases: [2],
       minDistance: 2.4,
       maxDistance: 6.6,
       weight: 2.4,
       cooldownSeconds: 9,
     },
-    { id: "whirl", steps: [link(SLASH, 0.46, { damage: 12 }), createSpins(1, 16)[0], WIDE_SPIN], phases: [2], ...CLOSE, weight: 2.2, cooldownSeconds: 9 },
+    { id: "whirl", steps: [link(SLASH, 0.43, { damage: 12 }), createSpins(1, 16)[0], WIDE_SPIN], phases: [2], ...CLOSE, weight: 2.2, cooldownSeconds: 9 },
     { id: "deadlySpin5", steps: danceOfDeath(5), phases: [2], minDistance: 1.5, maxDistance: 6, weight: 3, cooldownSeconds: 20 },
-    { id: "dashCombo", steps: [DASH, link(DASH_CUT, 0.4), link(BACKHAND, 0.42), SWEEP_KICK], phases: [2], ...FAR, weight: 3.6, cooldownSeconds: 4, isPunish: true },
-    { id: "knifeStorm", steps: [createFan(5, 0.56), createFan(4, 0.42), DASH, link(DASH_CUT, 0.4), BACKHAND], phases: [2], minDistance: 4.5, maxDistance: 22, weight: 2.8, cooldownSeconds: 11, isPunish: true },
-    { id: "phantomBlades", steps: [PHANTOM_BLADES, link(SLASH, 0.5), link(BACKHAND, 0.44), STAB], phases: [2], minDistance: 2, maxDistance: 12, weight: 2.6, cooldownSeconds: 17 },
+    { id: "dashCombo", steps: [DASH, link(DASH_CUT, 0.39), link(BACKHAND, 0.39), SWEEP_KICK], phases: [2], ...FAR, weight: 3.6, cooldownSeconds: 4, isPunish: true },
+    { id: "knifeStorm", steps: [createFan(5, 0.54), createFan(4, 0.42), DASH, link(DASH_CUT, 0.39), BACKHAND], phases: [2], minDistance: 4.5, maxDistance: 22, weight: 2.8, cooldownSeconds: 11, isPunish: true },
+    { id: "phantomBlades", steps: [PHANTOM_BLADES, link(SLASH, 0.47), link(BACKHAND, 0.41), STAB], phases: [2], minDistance: 2, maxDistance: 12, weight: 2.6, cooldownSeconds: 17 },
     {
       id: "pierce",
       steps: [

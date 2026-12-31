@@ -79,8 +79,8 @@ const FIRST_SPECIAL_DELAY = 8;
  * Jefe: un caballero vacío con dos fases, que elige patrones aprendibles y cuyos golpes normales se
  * pueden contrarrestar. Sus datos están en SwiftKnight y ColossalKnight.
  *
- * Un parry siempre lo deja vulnerable. Si aún le quedaban golpes a la combinación, la hoja sigue
- * encendida y la retoma al recuperarse.
+ * Un parry a un golpe suelto lo deja vulnerable. En mitad de una combinación hacen falta dos: el primero
+ * solo desvía el golpe y el segundo la rompe del todo.
  */
 export class Boss implements Opponent {
   public readonly id: string;
@@ -123,8 +123,9 @@ export class Boss implements Opponent {
   private strafeTime = 0;
   private strafeSide: 1 | -1 = 1;
   private actionCount = 0;
-  /** Golpes que lleva de la combinación en curso. */
+  /** Golpes que lleva de la combinación en curso y cuántos le han parado. */
   private comboLength = 0;
+  private comboParries = 0;
   /** Acaba de correr tras el jugador para no cortar la combinación. */
   private hasChased = false;
   private repositionCount = 0;
@@ -133,8 +134,6 @@ export class Boss implements Opponent {
   private fallSpeed = 0;
   /** Ha terminado de golpear y aún no ha dejado un respiro. */
   private needsRest = false;
-  /** Va a retomar la combinación que interrumpió un parry. */
-  private isResuming = false;
   private hasBurst = false;
   private hasDropped = false;
   private hasCollapsed = false;
@@ -261,7 +260,7 @@ export class Boss implements Opponent {
     return this.strike;
   }
 
-  /** Le quedan golpes de la combinación que un parry ha interrumpido. */
+  /** Le quedan golpes de la combinación en curso. */
   private get hasPendingStrike(): boolean {
     return this.queue.some(({ kind }) => kind === "strike");
   }
@@ -322,11 +321,21 @@ export class Boss implements Opponent {
     else this.prepareFight();
   }
 
-  public becomeVulnerable(): void {
+  public takeParry(): boolean {
+    this.comboParries++;
+    if (this.hasPendingStrike && this.comboParries < GameConfig.combat.bossComboParries) {
+      this.animator.playFlinch(this.isMassive ? 0.5 : 1);
+      return false;
+    }
+    this.becomeVulnerable();
+    return true;
+  }
+
+  private becomeVulnerable(): void {
     if (this.currentMode !== "fighting" || this.health.isDead) return;
     this.interrupt();
+    this.queue = [];
     this.vulnerableTime = GameConfig.combat.vulnerableSeconds;
-    this.isResuming = this.hasPendingStrike;
   }
 
   /** Los ataques especiales no se interrumpen, y tras un aturdimiento resiste el siguiente. */
@@ -432,13 +441,10 @@ export class Boss implements Opponent {
 
   /** Continúa el patrón; los pasos que ya no tienen sentido lo dan por terminado. */
   private startNextStep(playerPosition: Vector3): void {
-    const { isResuming } = this;
-    const { movement, chase, minResumeWindup } = this.definition;
-    this.isResuming = false;
+    const { chase } = this.definition;
     const step = this.queue.shift();
     const distance = this.getDistance(playerPosition);
-    const { onlyWithin = isResuming ? movement.run : Infinity } = step ?? {};
-    if (!step || distance > onlyWithin) {
+    if (!step || distance > (step.onlyWithin ?? Infinity)) {
       this.queue = [];
       return;
     }
@@ -447,11 +453,10 @@ export class Boss implements Opponent {
     } else if (this.comboLength > 0 && !this.hasChased && distance > chase.beyond && canFollow(step)) {
       // Alejarse no corta la combinación: primero lo alcanza y luego sigue por donde iba.
       this.hasChased = true;
-      this.isResuming = isResuming;
       this.queue.unshift(step);
       this.startManeuver(chase.step, playerPosition);
     } else {
-      this.startStrike(step, isResuming ? minResumeWindup : 0);
+      this.startStrike(step);
     }
   }
 
@@ -469,10 +474,15 @@ export class Boss implements Opponent {
   }
 
   private startCombo(steps: readonly BossStep[], playerPosition: Vector3): void {
+    this.beginCombo(steps);
+    this.startNextStep(playerPosition);
+  }
+
+  private beginCombo(steps: readonly BossStep[]): void {
     this.queue = [...steps];
     this.comboLength = 0;
+    this.comboParries = 0;
     this.hasChased = false;
-    this.startNextStep(playerPosition);
   }
 
   /** Pasos que no vienen de un patrón: en la segunda fase cambian igual que los demás. */
@@ -488,8 +498,7 @@ export class Boss implements Opponent {
     if (step) this.startManeuver(step, playerPosition);
   }
 
-  /** Al retomar una combinación, la preparación dura al menos `minWindup`, para que dé tiempo a verla. */
-  private startStrike(step: BossStrike, minWindup: number): void {
+  private startStrike(step: BossStrike): void {
     this.actionCount++;
     this.comboLength++;
     this.hasChased = false;
@@ -497,9 +506,7 @@ export class Boss implements Opponent {
     this.strike = step;
     this.advanced = 0;
     const { attack } = step;
-    this.attack.start(
-      attack.windupSeconds >= minWindup ? attack : { ...attack, windupSeconds: minWindup },
-    );
+    this.attack.start(attack);
     this.signal(attack.isParryable ? "windup" : "chargeSpecial");
   }
 
@@ -646,8 +653,7 @@ export class Boss implements Opponent {
     const { retreat, evade } = this.definition;
     const { reflexes } = this;
     if (retreat && reflexes.retreat?.watch(dt, threat > 0 && distance < retreat.triggerDistance)) {
-      this.comboLength = 0;
-      this.queue = [...this.adapt(retreat.counter)];
+      this.beginCombo(this.adapt(retreat.counter));
       this.startManeuver(retreat.step, playerPosition);
       return true;
     }
@@ -750,11 +756,11 @@ export class Boss implements Opponent {
     this.hitFlashTime = 0;
     for (const reflex of Object.values(this.reflexes)) reflex?.reset();
     this.comboLength = 0;
+    this.comboParries = 0;
     this.hasChased = false;
     this.repositionCount = 0;
     this.rearTime = 0;
     this.needsRest = false;
-    this.isResuming = false;
     this.hasBurst = false;
     this.hasDropped = false;
     this.hasCollapsed = false;
@@ -870,7 +876,6 @@ export class Boss implements Opponent {
       isStunned: this.stunTime > 0,
       isBurning: this.burn.isActive,
       isHit: this.hitFlashTime > 0,
-      hasPendingStrike: this.hasPendingStrike,
       stateProgress: this.getStateProgress(),
       shadowLevel: this.shadowLevel,
       position: this.position,

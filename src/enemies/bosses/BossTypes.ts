@@ -126,7 +126,5 @@ export interface BossDefinition {
   rearGuard?: { step: BossStrike; afterSeconds: number; angleDegrees: number; maxDistance: number };
   /** Desde que empieza un especial, tiempo en que no elige ningún otro. */
   specialGapSeconds?: number;
-  /** Al encadenar tras un parry, la preparación dura al menos esto. */
-  minResumeWindup: number;
   patterns: readonly BossPattern[];
 }

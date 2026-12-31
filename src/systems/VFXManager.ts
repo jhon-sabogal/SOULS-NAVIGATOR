@@ -20,6 +20,7 @@ export type ImpactKind =
   | "critical"
   | "parry"
   | "heavyParry"
+  | "deflect"
   | "protected"
   | "burst"
   | "hurt"
@@ -47,6 +48,7 @@ const STYLES: Record<ImpactKind, ImpactStyle> = {
   critical: { sparks: 55, speed: 8, size: 0.1, color: new Color4(1, 0.8, 0.35, 1), flashSize: 1.6, ringSize: 2.2 },
   parry: { sparks: 90, speed: 10, size: 0.09, color: new Color4(0.65, 0.88, 1, 1), flashSize: 2.2, ringSize: 3.4 },
   heavyParry: { sparks: 170, speed: 14, size: 0.15, color: new Color4(0.75, 0.9, 1, 1), flashSize: 4.4, ringSize: 7 },
+  deflect: { sparks: 40, speed: 9, size: 0.08, color: new Color4(1, 0.86, 0.5, 1), flashSize: 1.3, ringSize: 0 },
   protected: { sparks: 10, speed: 4, size: 0.07, color: new Color4(0.8, 0.4, 1, 1), flashSize: 0.7, ringSize: 0 },
   burst: { sparks: 180, speed: 15, size: 0.16, color: new Color4(1, 0.35, 0.95, 1), flashSize: 6, ringSize: 14 },
   hurt: { sparks: 26, speed: 4, size: 0.09, color: new Color4(1, 0.15, 0.1, 1), flashSize: 0.9, ringSize: 0 },
@@ -97,6 +99,7 @@ export class VFXManager {
       critical: this.createSparks("critical", dot),
       parry: this.createSparks("parry", dot),
       heavyParry: this.createSparks("heavyParry", dot),
+      deflect: this.createSparks("deflect", dot),
       protected: this.createSparks("protected", dot),
       burst: this.createSparks("burst", dot),
       hurt: this.createSparks("hurt", dot),

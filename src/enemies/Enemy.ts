@@ -249,12 +249,13 @@ export class Enemy implements Opponent {
     this.animate(dt);
   }
 
-  /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
-  public becomeVulnerable(): void {
-    if (this.health.isDead) return;
+  /** A los enemigos comunes los rompe cualquier parry, aunque les queden golpes por dar. */
+  public takeParry(): boolean {
+    if (this.health.isDead) return true;
     this.interrupt();
     this.recoilTime = 0;
     this.vulnerableTime = GameConfig.combat.vulnerableSeconds;
+    return true;
   }
 
   /** Aturdimiento sin daño crítico. */

@@ -51,46 +51,82 @@ const SWIFT_TRACK: Track = {
   },
 };
 
-// --- Caballero colosal: do menor a 72 pulsaciones. Metales graves y timbales enormes; en la segunda
-// --- fase, yunque, un pulso que no para y un coro -----------------------------------------------------
+// --- Caballero colosal: do menor en doce por ocho, a 84 pulsaciones. Una marcha coja en las cuerdas graves
+// --- y, encima, el tema de su montaña en las trompas. En la segunda fase sube un tono y entran el coro, las
+// --- cuerdas agudas y los tambores grandes -------------------------------------------------------------
 
+/** El bajo y tres voces. Las voces no bajan del sol central: más juntas y más graves, se embarran. */
 const COLOSSAL_CHORDS: readonly Chord[] = [
-  [36, 43, 48, 51], [36, 43, 48, 51], [32, 39, 44, 48], [31, 38, 43, 47],
-  [36, 43, 48, 51], [34, 41, 46, 49], [32, 39, 44, 48], [31, 38, 43, 50],
+  [36, 55, 60, 63], [32, 56, 60, 63], [41, 56, 60, 65], [31, 55, 59, 62],
+  [36, 55, 60, 63], [39, 55, 58, 63], [37, 56, 61, 65], [31, 55, 59, 62],
+  [32, 56, 60, 63], [34, 58, 62, 65], [36, 55, 60, 63], [31, 55, 58, 62],
+  [41, 56, 60, 65], [32, 56, 60, 63], [37, 56, 61, 65], [31, 55, 59, 65],
 ];
-const COLOSSAL_CHOIR = [72, 75, 72, 71, 79, 77, 75, 74];
+const COLOSSAL_MELODY: Melody = {
+  0: [[0, 60, 6], [6, 67, 3], [9, 65, 3]],
+  1: [[0, 63, 6], [6, 60, 3], [9, 62, 2], [11, 63, 1]],
+  2: [[0, 65, 6], [6, 68, 3], [9, 67, 2], [11, 65, 1]],
+  3: [[0, 67, 9], [9, 59, 3]],
+  4: [[0, 60, 6], [6, 67, 3], [9, 72, 3]],
+  5: [[0, 70, 6], [6, 68, 3], [9, 67, 3]],
+  6: [[0, 65, 6], [6, 68, 6]],
+  7: [[0, 67, 6], [6, 65, 3], [9, 62, 3]],
+  // El tema se abre y sube.
+  8: [[0, 72, 6], [6, 75, 5], [11, 74, 1]],
+  9: [[0, 74, 6], [6, 70, 6]],
+  10: [[0, 75, 3], [3, 74, 3], [6, 72, 6]],
+  11: [[0, 70, 6], [6, 67, 6]],
+  12: [[0, 68, 6], [6, 72, 3], [9, 70, 3]],
+  13: [[0, 68, 3], [3, 67, 3], [6, 63, 6]],
+  14: [[0, 65, 6], [6, 68, 3], [9, 73, 3]],
+  15: [[0, 71, 9], [9, 67, 3]],
+};
+/** Voz que toca cada paso de los tresillos. */
+const COLOSSAL_FIGURE = [0, 1, 2, 1, 2, 1, 0, 1, 2, 1, 2, 1];
 
 const COLOSSAL_TRACK: Track = {
-  level: 0.72,
-  stepSeconds: 60 / 72 / 4,
-  steps: 16,
-  bars: 8,
+  level: 0.82,
+  stepSeconds: 60 / 84 / 3,
+  steps: 12,
+  bars: 16,
   chords: COLOSSAL_CHORDS,
-  play(music, step, bar, _pass, phase) {
-    const chord = COLOSSAL_CHORDS[bar];
+  play(music, step, bar, pass, phase) {
+    const { stepSeconds } = COLOSSAL_TRACK;
+    const isFierce = phase === 2;
+    const lift = isFierce ? 2 : 0;
+    const [bass, ...voices] = COLOSSAL_CHORDS[bar].map((note) => note + lift);
+    const isOpen = bar >= 8;
     if (step === 0) {
-      music.horn(chord, 2.7, 0.062, 0.3);
-      music.strings(chord, 2.9, 0.034, 640, 0.3);
-      music.drone(chord[0], 2.8, 0.26);
+      music.drone(bass, stepSeconds * 11, 0.13);
+      music.strings(voices, stepSeconds * 11.4, 0.02, isFierce ? 2300 : 1700, 0.18);
+      if (isFierce || isOpen) music.choir(voices, stepSeconds * 11, isFierce ? 0.034 : 0.026, "o", 0.4);
     }
-    // Llamada de los metales.
-    if (step === 10 || (step === 14 && phase === 2)) music.horn(chord.slice(1), 0.55, 0.075, 0.05);
-    if (step === 0 || step === 10) {
-      music.drum(112, 38, 1, 0.6);
-      music.hiss("bandpass", 480, 0.16, 0.3);
+    // La marcha: paso largo, paso corto.
+    if (step % 3 === 0) music.spiccato(bass + 12, step === 0 ? 0.17 : 0.13, 820, 0.34);
+    if (step % 3 === 2) music.spiccato(bass + 12, 0.075, 700, 0.18);
+    const inner = voices[COLOSSAL_FIGURE[step]];
+    if (isFierce) music.spiccato(inner + 12, step % 3 === 0 ? 0.062 : 0.042, 3800, 0.17);
+    else if (isOpen || pass > 0 || step % 3 === 0) music.spiccato(inner + 12, 0.036, 2900, 0.18);
+
+    if (step === 0 || step === 6) music.drum(96, 42, 0.8, step === 0 ? 0.5 : 0.38);
+    if (step === 5 || step === 11) music.drum(112, 50, 0.4, 0.2);
+    if (step === 3 || step === 9) music.hiss("bandpass", 1750, 0.17, isFierce ? 0.22 : 0.15);
+    if (isFierce && step % 3 === 0) music.taiko(0.27);
+    if (isFierce ? step % 3 !== 1 : step % 6 === 5) music.hiss("highpass", 7600, 0.06, 0.05);
+    // Redoble al final de cada frase, y platillo y campana al empezar la siguiente.
+    if (bar % 4 === 3 && step >= 6) music.drum(150 - step * 6, 58, 0.34, 0.12 + (step - 6) * 0.05);
+    if (bar % 8 === 0 && step === 0) {
+      music.hiss("highpass", 4600, 2.2, 0.11);
+      music.bell(48 + lift, 0.05, 6);
     }
-    if (step === 7 || step === 8) music.drum(130, 48, 0.55, 0.32);
-    if (bar % 2 === 1 && step >= 12) music.drum(104 + step, 48, 0.42, 0.2 + (step - 12) * 0.08);
-    if (step === 0 && bar % 4 === 0) music.hiss("lowpass", 1700, 2.6, 0.26);
-    if (phase === 1) return;
-    if (step % 4 === 0) music.taiko(0.4);
-    // Yunque.
-    if (step === 4 || step === 12) {
-      music.bell(91, 0.045, 0.9);
-      music.hiss("bandpass", 3400, 0.1, 0.13);
-    }
-    if (step % 2 === 0) music.spiccato(chord[0], 0.13, 620, 0.32);
-    if (step === 0) music.choir([-12, -5, 0].map((interval) => COLOSSAL_CHOIR[bar] + interval), 2.9, 0.06, "a", 0.5);
+    playMelody(COLOSSAL_MELODY, bar, step, (played, length) => {
+      const note = played + lift;
+      const seconds = length * stepSeconds * 0.96;
+      music.horn([note, note - 12], seconds, 0.058, 0.07);
+      if (isFierce) music.choir([note + 12], seconds, 0.055, "a", 0.09);
+      // Los violines se suman a la segunda mitad del tema, que es la que sube.
+      if (isFierce || isOpen || pass % 2 === 1) music.strings([note + 12], seconds, 0.032, 3400, 0.07);
+    });
   },
 };
 

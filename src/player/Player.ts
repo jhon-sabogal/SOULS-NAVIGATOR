@@ -115,7 +115,9 @@ export class Player implements CharacterBody {
     this.animator.updatePortrait(dt);
   }
 
-  public onParrySuccess(): void {
+  /** `push` es lo que retrocede al desviar un golpe que forma parte de una combinación, en m/s. */
+  public onParrySuccess(push: Vector3): void {
+    this.movement.push(push);
     this.animator.playDeflect();
   }
 

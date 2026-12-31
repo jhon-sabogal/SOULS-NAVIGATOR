@@ -1,7 +1,7 @@
 import { type Scene, type ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
 import { type Gait, HumanoidAnimator, type Motion } from "@/characters/HumanoidAnimator";
 import { HumanoidRig } from "@/characters/HumanoidRig";
-import type { ClipKey, Pose, StrikeClip } from "@/characters/Pose";
+import type { ClipKey, StrikeClip } from "@/characters/Pose";
 import type { DodgeSystem } from "@/combat/DodgeSystem";
 import { GameConfig } from "@/core/GameConfig";
 import { DRINK_POTION } from "@/magic/PotionSystem";
@@ -116,7 +116,7 @@ export class PlayerAnimator {
     else this.restTime += dt;
     if (isActing && this.gesture?.name !== "death") this.gesture = null;
 
-    this.animator.setStance(this.stance, this.getRunStance(gait));
+    this.updateStance(gait);
     this.advanceGesture(dt);
     const isPlanted = this.isPlanted(state);
     this.animator.update(dt, this.getMotion(combat), { ...gait, isPlanted });
@@ -177,10 +177,16 @@ export class PlayerAnimator {
     return this.restTime < ALERT_SECONDS ? this.style.guard : this.style.calm;
   }
 
-  /** En guardia se mueve sin bajar el arma; solo la recoge para correr de verdad. */
-  private getRunStance({ forward, sideways }: Gait): Pose | null {
+  /** En guardia se mueve sin bajar el arma y con los brazos quietos; solo la recoge para correr de verdad. */
+  private updateStance({ forward, sideways }: Gait): void {
+    const { stance, style } = this;
+    if (stance === style.calm) {
+      this.animator.setStance(stance, style.run);
+      return;
+    }
     const isSprinting = Math.hypot(forward, sideways) > GameConfig.player.walkSpeed * 1.3;
-    return isSprinting || this.stance === this.style.calm ? this.style.run : null;
+    const isSteady = !isSprinting || style.guardRun !== undefined;
+    this.animator.setStance(stance, isSprinting ? (style.guardRun ?? style.run) : null, isSteady ? 0 : 1);
   }
 
   private equip(weapon: WeaponType): void {

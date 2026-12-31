@@ -11,7 +11,7 @@ import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { randomBetween } from "@/core/MathUtils";
 import type { CollisionWorld } from "@/world/CollisionWorld";
-import { BossAI } from "./BossAI";
+import { BossAI, isSpecial, scaleStep } from "./BossAI";
 import { BossEffects } from "./BossEffects";
 import type { BossDefinition, BossImpact, BossManeuver, BossPhase, BossStep, BossStrike } from "./BossTypes";
 import { createKnightModel, KNIGHT_PROPORTIONS, type KnightModel } from "./KnightModels";
@@ -29,7 +29,7 @@ export type BossMode =
 /** Momentos que se acompañan con sonido, efectos y cámara. */
 export type BossSignal =
   | "awaken" | "fight" | "breath" | "footstep" | "dash" | "leap" | "fadeOut" | "fadeIn"
-  | "windup" | "swing" | "chargeSpecial" | "releaseSpecial"
+  | "windup" | "swing" | "spent" | "chargeSpecial" | "releaseSpecial"
   | "transition" | "burst" | "phaseTwo" | "death" | "swordDrop" | "collapse" | "vanish"
   | BossImpact;
 
@@ -118,6 +118,8 @@ export class Boss implements Opponent {
   private hitFlashTime = 0;
   private retreatCooldown = 0;
   private reactionTime = 0;
+  /** Cuánto lleva el jugador a su espalda. */
+  private rearTime = 0;
   private breathTime = 0;
   private strafeTime = 0;
   private strafeSide: 1 | -1 = 1;
@@ -361,6 +363,7 @@ export class Boss implements Opponent {
       this.maneuver = null;
     }
 
+    this.watchBack(dt, playerPosition);
     this.attack.update(dt);
     if (this.isVulnerable || this.stunTime > 0) {
       this.brake(dt);
@@ -389,6 +392,16 @@ export class Boss implements Opponent {
     }
     this.breathe(dt);
     this.moveFreely(dt, playerPosition, isPlayerAttacking);
+  }
+
+  /** Cuenta el tiempo que el jugador pasa detrás; al volver a tenerlo delante, lo va olvidando. */
+  private watchBack(dt: number, playerPosition: Vector3 | null): void {
+    const { rearGuard } = this.definition;
+    if (!rearGuard || !playerPosition || this.isVulnerable || this.stunTime > 0) return;
+    const isBehind =
+      Math.abs(this.getAngleTo(playerPosition)) > (rearGuard.angleDegrees * Math.PI) / 180 &&
+      this.getDistance(playerPosition) < rearGuard.maxDistance;
+    this.rearTime = Math.max(0, this.rearTime + (isBehind ? dt : -dt));
   }
 
   private breathe(dt: number): void {
@@ -437,10 +450,11 @@ export class Boss implements Opponent {
     // Fijada la dirección, ya no cambia: el golpe se puede esquivar.
     if (time < strike.lockAt && playerPosition) this.turnTowards(playerPosition, strike.turnRate * dt);
 
+    if (time - dt / strike.attack.recoverySeconds < 2 && time >= 2 && !strike.isLink) this.signal("spent");
     if (this.attack.newHits > 0) {
       this.signal("swing");
       if (strike.impact) this.signal(strike.impact, this.getImpactPoint(strike));
-      if (!strike.attack.isParryable && strike.impact !== "cataclysm") this.signal("releaseSpecial");
+      if (!strike.attack.isParryable && !this.isMassive) this.signal("releaseSpecial");
     }
     const { advance } = strike;
     if (!advance) {
@@ -482,7 +496,7 @@ export class Boss implements Opponent {
       return;
     }
     const isMoving = maneuver.elapsed >= prepareSeconds && maneuver.elapsed < prepareSeconds + seconds;
-    this.turnTowards(playerPosition, (step.move === "rush" ? 3 : 9) * dt);
+    this.turnTowards(playerPosition, (step.turnRate ?? 9) * dt);
     if (!isMoving) {
       this.brake(dt);
       return;
@@ -546,6 +560,14 @@ export class Boss implements Opponent {
       this.reactionTime = 0;
     }
 
+    const { rearGuard } = this.definition;
+    if (rearGuard && this.rearTime >= rearGuard.afterSeconds) {
+      this.rearTime = 0;
+      this.queue = [this.currentPhase === 2 ? scaleStep(rearGuard.step, this.definition.phaseTwo) : rearGuard.step];
+      this.startNextStep(playerPosition);
+      return;
+    }
+
     const pattern = this.ai.choose({
       phase: this.currentPhase,
       distance,
@@ -599,10 +621,8 @@ export class Boss implements Opponent {
     if (progress < 1) return;
     this.health.minimum = 0;
     this.ai.reset();
-    for (const { id, steps } of this.definition.patterns) {
-      if (steps.some((step) => step.kind === "strike" && !step.attack.isParryable)) {
-        this.ai.delay(id, FIRST_SPECIAL_DELAY);
-      }
+    for (const pattern of this.definition.patterns) {
+      if (isSpecial(pattern)) this.ai.delay(pattern.id, FIRST_SPECIAL_DELAY);
     }
     this.enter("fighting");
     this.signal("phaseTwo");
@@ -665,6 +685,7 @@ export class Boss implements Opponent {
     this.stunResistance = 0;
     this.hitFlashTime = 0;
     this.retreatCooldown = 0;
+    this.rearTime = 0;
     this.needsRest = false;
     this.isResuming = false;
     this.hasBurst = false;

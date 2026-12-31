@@ -68,6 +68,7 @@ export class BossAI {
     const chosen = options.find((_, index) => (roll -= weights[index]) < 0) ?? null;
     if (!chosen) return null;
     this.cooldowns.set(chosen.id, chosen.cooldownSeconds);
+    if (isSpecial(chosen)) this.delaySpecials(phase);
     this.recent = [chosen.id, this.recent[0]];
     return chosen;
   }
@@ -83,6 +84,15 @@ export class BossAI {
     this.cooldowns.set(id, seconds);
   }
 
+  /** Entre dos especiales cualesquiera siempre hay un buen rato de combate normal. */
+  private delaySpecials(phase: BossPhase): void {
+    const { specialGapSeconds = 0 } = this.definition;
+    for (const pattern of this.patterns[phase]) {
+      if (!isSpecial(pattern)) continue;
+      this.cooldowns.set(pattern.id, Math.max(specialGapSeconds, this.cooldowns.get(pattern.id) ?? 0));
+    }
+  }
+
   public reset(): void {
     this.cooldowns.clear();
     this.recent = [];
@@ -90,8 +100,13 @@ export class BossAI {
   }
 }
 
+/** Contiene algún golpe que no admite parry. */
+export function isSpecial({ steps }: BossPattern): boolean {
+  return steps.some((step) => step.kind === "strike" && !step.attack.isParryable);
+}
+
 /** Los ataques especiales no cambian: su señal siempre debe durar lo mismo. */
-function scaleStep(step: BossStep, scale: BossDefinition["phaseTwo"]): BossStep {
+export function scaleStep(step: BossStep, scale: BossDefinition["phaseTwo"]): BossStep {
   if (step.kind === "maneuver") return { ...step, speed: step.speed * scale.speed };
   if (!step.attack.isParryable) return step;
   const { attack } = step;

@@ -17,7 +17,7 @@ export const ATTRIBUTES: readonly { type: AttributeType; name: string; effect: s
   { type: "health", name: "Vida máxima", effect: "Más salud para resistir los golpes" },
   { type: "stamina", name: "Stamina máxima", effect: "Más energía, y se recupera más deprisa" },
   { type: "strength", name: "Fuerza", effect: "Más daño con la espada pesada" },
-  { type: "dexterity", name: "Destreza", effect: "Más daño con el florete" },
+  { type: "dexterity", name: "Destreza", effect: "Más daño con la katana" },
   { type: "magic", name: "Magia", effect: "Hechizos más dañinos y curación mágica más eficaz" },
   { type: "defense", name: "Defensa", effect: "Cada golpe recibido quita menos vida" },
 ];

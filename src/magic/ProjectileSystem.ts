@@ -37,7 +37,7 @@ interface Projectile {
 
 const POOL_SIZE = 12;
 const STYLES: Record<ProjectileKind, OrbStyle> = {
-  projectile: { core: new Color3(0.5, 0.72, 1), glow: SPELLS.projectile.light, size: 0.3, sparks: 45 },
+  projectile: { core: new Color3(0.36, 0.66, 1), glow: SPELLS.projectile.light, size: 0.3, sparks: 45 },
   fire: { core: new Color3(1, 0.62, 0.14), glow: SPELLS.fire.light, size: 0.55, sparks: 150 },
 };
 

@@ -16,13 +16,13 @@ const THRUST: AttackDefinition = {
   isParryable: true,
 };
 
-/** Estocadas rápidas en combo, con poco daño por golpe y poco consumo de stamina. */
+/** Katana: golpes rápidos en combo, con poco daño por golpe y poco consumo de stamina. */
 export class Rapier implements Weapon {
   public readonly type = "rapier" as const;
-  public readonly name = "Florete";
+  public readonly name = "Katana";
   public readonly category = "Arma ligera · Destreza";
-  public readonly ultimateName = "Danza de estocadas";
-  public readonly ultimateDescription = "Siete estocadas seguidas mientras se avanza";
+  public readonly ultimateName = "Siete cortes";
+  public readonly ultimateDescription = "Siete cortes seguidos mientras se avanza";
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1.08,
@@ -68,6 +68,7 @@ export class Rapier implements Weapon {
       range: 3,
       arcDegrees: 90,
       lungeDistance: 1.6,
+      isThrust: false,
       hitCount: 7,
     },
   };

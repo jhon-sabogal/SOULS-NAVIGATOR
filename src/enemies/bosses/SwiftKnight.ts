@@ -1,9 +1,9 @@
-import type { StrikeClip } from "@/characters/Pose";
+import { hold, type StrikeClip } from "@/characters/Pose";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { BossDefinition, BossManeuver, BossStrike } from "./BossTypes";
 import { createSwiftStates } from "./KnightStates";
 import {
-  BACK_KICK, CHOP, createSpin, CUT_LEFT, CUT_RIGHT, DEADLY_SWEEP, DIAGONAL_LEFT, DIAGONAL_RIGHT, FIERCE_STANCE, hold, LEAP,
+  BACK_KICK, CHOP, createSpin, CUT_LEFT, CUT_RIGHT, DEADLY_SWEEP, DIAGONAL_LEFT, DIAGONAL_RIGHT, FIERCE_STANCE, LEAP,
   LOW_KICK, PIERCE, ROUNDHOUSE, STANCE, THRUST, THRUST_KICK, UPPERCUT,
 } from "./SwiftClips";
 
@@ -312,7 +312,7 @@ export const SWIFT_KNIGHT: BossDefinition = {
     {
       id: "dashCut",
       steps: [
-        { kind: "maneuver", move: "rush", prepareSeconds: 0.28, seconds: 1.1, recoverySeconds: 0, speed: 11, stopDistance: 3 },
+        { kind: "maneuver", move: "rush", prepareSeconds: 0.28, seconds: 1.1, recoverySeconds: 0, speed: 11, turnRate: 3, stopDistance: 3 },
         strike(DIAGONAL_LEFT, { id: "swift_dashCut", damage: 23, windupSeconds: 0.42, recoverySeconds: 1, arcDegrees: 110 }, { advance: { distance: 2.2, from: 0, to: 1.4 } }),
       ],
       phases: [2],

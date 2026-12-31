@@ -79,6 +79,43 @@ export const BOSS_SOUNDS = {
       s.tone({ from: 38, to: 55, seconds, gain: 0.4, attack: seconds * 0.7 });
     },
   },
+  /** Golpe retrasado: sube deprisa, cruje en lo alto y calla justo antes de caer. */
+  greatHold: {
+    reach: 80,
+    play: (s, { pitch, seconds }) => {
+      s.voice({ from: 44 * pitch, to: 74, mouth: [170, 460], seconds: seconds * 0.4, gain: 0.7, attack: seconds * 0.25, rough: 0.05 });
+      s.tone({ from: 38, to: 60, seconds: seconds * 0.4, gain: 0.4, attack: seconds * 0.25 });
+      for (const at of [0.45, 0.58, 0.68, 0.76]) {
+        s.noise({ filter: "bandpass", from: 520 * pitch, to: 340, q: 9, seconds: 0.09, gain: 1.1, attack: 0.01, delay: seconds * at });
+      }
+    },
+  },
+  /** Golpe rápido: un tirón seco, sin aviso largo. */
+  greatSnatch: {
+    reach: 80,
+    play: (s, { pitch, seconds }) => {
+      s.noise({ filter: "bandpass", from: 900 * pitch, to: 420, q: 2.4, seconds: 0.16, gain: 1, attack: 0.01 });
+      s.tone({ from: 92 * pitch, to: 46, seconds: 0.22, gain: 0.7 });
+      s.noise({ filter: "bandpass", from: 420, to: 900, q: 3, seconds, gain: 0.35, attack: seconds * 0.7 });
+    },
+  },
+  /** Dos jadeos huecos: la combinación ha terminado. */
+  colossalPant: {
+    reach: 44,
+    play: (s, { pitch }) => {
+      for (const delay of [0.25, 0.85]) {
+        s.noise({ filter: "bandpass", from: 330 * pitch, to: 170, q: 3, seconds: 0.42, gain: 2, attack: 0.1, delay });
+      }
+    },
+  },
+  quake: {
+    reach: 110,
+    play: (s) => {
+      s.tone({ from: 88, to: 22, seconds: 1.1, gain: 1.1 });
+      s.noise({ filter: "lowpass", from: 900, to: 60, seconds: 0.9, gain: 1 });
+      s.debris({ count: 16, seconds: 1.2, from: 900, gain: 0.24 });
+    },
+  },
   /** El mandoble arrastra por el suelo antes de barrer. */
   greatDrag: {
     reach: 80,

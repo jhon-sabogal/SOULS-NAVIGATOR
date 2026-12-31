@@ -69,8 +69,10 @@ export const PLAYER_SOUNDS = {
   },
   drawRapier: {
     play: (s, { pitch }) => {
-      s.noise({ filter: "bandpass", from: 3200, to: 7200 * pitch, q: 2.4, seconds: 0.18, gain: 0.26, attack: 0.05 });
-      s.ring(1180 * pitch, 0.45, 0.06, 0.08);
+      // El roce al salir de la vaina y la hoja, que se queda cantando.
+      s.noise({ filter: "bandpass", from: 2600, to: 7800 * pitch, q: 2.8, seconds: 0.24, gain: 0.28, attack: 0.09 });
+      s.ring(1480 * pitch, 0.7, 0.07, 0.16);
+      s.tone({ type: "triangle", from: 147, to: 110, seconds: 0.4, gain: 0.06, attack: 0.12, delay: 0.1 });
     },
   },
   drawWand: {

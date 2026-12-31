@@ -163,6 +163,10 @@ export class BossEffects {
         this.puff(position, 1.6, 70);
         this.crackGround(position, 3.4);
         break;
+      case "quake":
+        this.puff(position, 2.2, 110);
+        this.crackGround(position, 5.5);
+        break;
       case "cataclysm":
         this.puff(position, 2.6, 130);
         this.crackGround(position, 8);
@@ -219,6 +223,10 @@ export class BossEffects {
       const charge = attack.phase === "windup" ? 0.25 + 0.75 * attack.phaseProgress : 1;
       if (strike.attack.isParryable) edge = PARRYABLE.scale(charge);
       else edge = UNPARRYABLE.scale(charge * (0.8 + 0.2 * Math.sin(this.time * 34)));
+    } else if (strike) {
+      // Encendido, aún le queda otro golpe; apagado, la combinación ha terminado de verdad.
+      const color = strike.attack.isParryable ? PARRYABLE : UNPARRYABLE;
+      edge = strike.isLink ? color.scale(0.5) : Color3.Black();
     } else if (state.shadowLevel > 0) {
       edge = CORRUPTION[state.phase].scale(1.2);
     } else if (state.isVulnerable && state.hasPendingStrike) {
@@ -263,10 +271,11 @@ export class BossEffects {
       return;
     }
     const color = strike.attack.isParryable ? PARRYABLE : UNPARRYABLE;
+    const isStomp = strike.impact === "stomp" || strike.impact === "quake";
     const source = usesLeg(strike) ? this.foot : this.blade;
     const isSwinging = attack.phase === "active" || attack.phaseProgress > 0.88;
     if (attack.justStarted) this.trail.source = source;
-    this.trail.update(dt, isSwinging && strike.impact !== "stomp" ? color.scale(0.85) : null);
+    this.trail.update(dt, isSwinging && !isStomp ? color.scale(0.85) : null);
     this.glow.source = source;
     this.glow.update(dt, color, getGlowCharge(attack));
   }
@@ -374,8 +383,8 @@ export class BossEffects {
 }
 
 /** Golpea con la pierna: es ella, y no el arma, la que se enciende. */
-function usesLeg({ impact, isKick }: BossStrike): boolean {
-  return isKick === true || impact === "stomp";
+function usesLeg({ isKick }: BossStrike): boolean {
+  return isKick === true;
 }
 
 function getLight(mesh: Mesh): StandardMaterial {

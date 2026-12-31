@@ -19,7 +19,7 @@ interface ImpactFeel {
 }
 
 const REFUSAL_MESSAGES: Partial<Record<ActionRefusal, string>> = {
-  needsWand: "Necesitas la varita",
+  needsWand: "Necesitas el bastón",
   noPotions: "No quedan pociones: descansa para rellenarlas",
   fullHealth: "Ya tienes toda la vida",
   ultimateNotReady: "La definitiva aún no está cargada",
@@ -105,7 +105,7 @@ export class CombatFeedback {
         audio.play("heal");
         break;
       case "potionDrunk":
-        vfx.playImpact("heal", position.add(new Vector3(0, 1, 0)));
+        vfx.playImpact("potion", position.add(new Vector3(0, 1, 0)));
         audio.play("potion");
         break;
       case "ultimateReady":
@@ -132,7 +132,8 @@ export class CombatFeedback {
         break;
       case "enemyHit":
         this.playHit(event);
-        this.feel(isHeavy ? feedback.heavyHit : feedback.lightHit);
+        if (event.weapon === "greatsword" && !event.spell) this.feel(isHeavy ? feedback.crushingHit : feedback.heavyHit);
+        else this.feel(isHeavy ? feedback.heavyHit : feedback.lightHit);
         break;
       case "enemyCriticalHit":
         vfx.playImpact("critical", position);
@@ -172,7 +173,7 @@ export class CombatFeedback {
       this.vfx.playImpact("arcane", position);
       this.audio.play("arcaneHit", { position });
     } else if (!spell) {
-      this.vfx.playImpact("hit", position);
+      this.vfx.playImpact(weapon === "greatsword" ? "crush" : weapon === "rapier" ? "slash" : "hit", position);
       if (weapon === "greatsword") this.audio.play("hitHeavy", { position, power: isHeavy ? 1 : 0.2 });
       else this.audio.play(attack?.isThrust ? "hitThrust" : "hitLight", { position });
       this.playSubstance(event);

@@ -1,12 +1,12 @@
 import type { Weapon, WeaponAttacks, WeaponStats } from "./Weapon";
 
-/** Ataques lentos, alto daño y alto consumo de stamina. */
+/** Una plancha de dos metros: ataques lentos, daño enorme y alto consumo de stamina. */
 export class Greatsword implements Weapon {
   public readonly type = "greatsword" as const;
   public readonly name = "Espada pesada";
   public readonly category = "Arma pesada · Fuerza";
   public readonly ultimateName = "Juicio de piedra";
-  public readonly ultimateDescription = "Un golpe al suelo que daña y aturde a todos los que estén cerca";
+  public readonly ultimateDescription = "Un salto y un golpe que parte el suelo: daña y aturde a todos los que estén cerca";
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1,
@@ -19,12 +19,12 @@ export class Greatsword implements Weapon {
       {
         id: "greatsword_light",
         kind: "light",
-        damage: 18,
-        staminaCost: 20,
-        windupSeconds: 0.24,
+        damage: 26,
+        staminaCost: 26,
+        windupSeconds: 0.36,
         activeSeconds: 0.14,
-        recoverySeconds: 0.36,
-        range: 2.3,
+        recoverySeconds: 0.48,
+        range: 2.4,
         arcDegrees: 120,
         lungeDistance: 0.4,
         isParryable: true,
@@ -33,12 +33,12 @@ export class Greatsword implements Weapon {
     heavy: {
       id: "greatsword_heavy",
       kind: "heavy",
-      damage: 38,
-      staminaCost: 36,
-      windupSeconds: 0.52,
+      damage: 54,
+      staminaCost: 44,
+      windupSeconds: 0.7,
       activeSeconds: 0.14,
-      recoverySeconds: 0.6,
-      range: 2.5,
+      recoverySeconds: 0.75,
+      range: 2.6,
       arcDegrees: 70,
       lungeDistance: 0.7,
       isParryable: true,
@@ -47,9 +47,9 @@ export class Greatsword implements Weapon {
     ultimate: {
       id: "greatsword_ultimate",
       kind: "ultimate",
-      damage: 80,
+      damage: 110,
       staminaCost: 0,
-      windupSeconds: 0.75,
+      windupSeconds: 0.95,
       activeSeconds: 0.16,
       recoverySeconds: 0.7,
       range: 5,

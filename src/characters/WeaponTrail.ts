@@ -1,4 +1,4 @@
-import { type Color3, Mesh, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { type Color3, Constants, Mesh, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import { createLightMaterial } from "./Materials";
 
 const SAMPLES = 22;
@@ -59,6 +59,11 @@ export class WeaponTrail {
 
   public get isVisible(): boolean {
     return this.samples.length > 0;
+  }
+
+  /** Una estela oscura tapa lo que tiene detrás en vez de sumar luz. */
+  public set isDark(isDark: boolean) {
+    this.material.alphaMode = isDark ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD;
   }
 
   /** `color` es null si la hoja no está cortando. */

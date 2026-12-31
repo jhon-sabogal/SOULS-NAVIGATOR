@@ -6,7 +6,7 @@ export interface WeaponAttacks {
   light: readonly AttackDefinition[];
   heavy: AttackDefinition;
   ultimate: AttackDefinition;
-  /** Hechizos con tecla propia; solo los tiene la varita. */
+  /** Hechizos con tecla propia; solo los tiene el bastón. */
   electricity?: AttackDefinition;
   heal?: AttackDefinition;
 }

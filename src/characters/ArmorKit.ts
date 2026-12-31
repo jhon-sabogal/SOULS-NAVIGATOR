@@ -112,6 +112,34 @@ export class ArmorKit {
     return this;
   }
 
+  /**
+   * Plancha a lo largo de +Z, con su propio perfil: cada tramo es [z, canto de abajo, canto de arriba]
+   * y `thickness`, el grosor en cada canto. Sirve para hojas rectas, curvas o melladas.
+   */
+  public slab(stations: readonly Point[], thickness: Section, color: Finish, x = 0): this {
+    for (let i = 1; i < stations.length; i++) {
+      const mesh = MeshBuilder.CreateBox("slab", { size: 1 }, this.scene);
+      const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+      const indices = mesh.getIndices();
+      if (positions && indices) {
+        for (let k = 0; k < positions.length; k += 3) {
+          const [z, low, high] = stations[positions[k + 2] > 0 ? i : i - 1];
+          const isHigh = positions[k + 1] > 0;
+          positions[k] = (positions[k] * thickness[isHigh ? 1 : 0] + x) * this.height;
+          positions[k + 1] = (isHigh ? high : low) * this.height;
+          positions[k + 2] = z * this.height;
+        }
+        const normals: number[] = [];
+        VertexData.ComputeNormals(positions, indices, normals);
+        mesh.setVerticesData(VertexBuffer.PositionKind, positions);
+        mesh.setVerticesData(VertexBuffer.NormalKind, normals);
+        mesh.refreshBoundingInfo();
+      }
+      this.add(mesh, [0, 0, 0], [0, 0, 0], color);
+    }
+    return this;
+  }
+
   /** Grieta o rendija por la que asoma la energía. */
   public glow(points: readonly Point[], width: number): this {
     for (let i = 1; i < points.length; i++) {

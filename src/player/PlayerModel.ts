@@ -4,14 +4,7 @@ import { Cape } from "@/characters/Cape";
 import type { Bone, HumanoidRig, Proportions } from "@/characters/HumanoidRig";
 import { ArmorMaterial, createEnergyMaterial, metal } from "@/characters/Materials";
 import type { WeaponType } from "@/types";
-
-export interface WeaponModel {
-  meshes: Mesh[];
-  /** Runas, filo o cristal: se avivan con la definitiva cargada. */
-  energy: StandardMaterial;
-  /** Principio y final de la hoja, en metros desde la empuñadura. */
-  blade: { from: number; to: number };
-}
+import { createWeaponModels, type WeaponModel } from "./WeaponModels";
 
 export interface PlayerModel {
   body: Mesh[];
@@ -65,19 +58,6 @@ export function createPlayerModel(scene: Scene, rig: HumanoidRig): PlayerModel {
   const flask = kit.attach("playerFlask", rig.bones.forearmL, material, energy);
   for (const mesh of flask) mesh.setEnabled(false);
 
-  const createWeapon = (type: WeaponType, blade: readonly [number, number]): WeaponModel => {
-    const steel = new ArmorMaterial(`${type}Mat`, scene, type === "wand" ? 0.1 : 0.45);
-    const glow = createEnergyMaterial(`${type}EnergyMat`, scene);
-    const meshes = kit.attach(type, rig.bones.weapon, steel, glow);
-    return { meshes, energy: glow, blade: { from: blade[0] * height, to: blade[1] * height } };
-  };
-  buildGreatsword(kit);
-  const greatsword = createWeapon("greatsword", [0.08, 0.88]);
-  buildRapier(kit);
-  const rapier = createWeapon("rapier", [0.06, 0.74]);
-  buildWand(kit);
-  const wand = createWeapon("wand", [0.2, 0.47]);
-
   return {
     body,
     material,
@@ -86,7 +66,7 @@ export function createPlayerModel(scene: Scene, rig: HumanoidRig): PlayerModel {
       width: 0.082, bottomWidth: 0.13, length: 0.47, back: 0.066, color: DEEP, hem: new Color3(0.76, 0.56, 0.22),
     }),
     flask,
-    weapons: { greatsword, rapier, wand },
+    weapons: createWeaponModels(scene, rig),
   };
 }
 
@@ -207,49 +187,4 @@ function buildLimbs(kit: ArmorKit, attach: Attach): void {
       .plate([0, -0.036, 0.024], [0.064, 0.136], [0.062, 0.132], 0.008, DARK);
     attach(`foot${side}`);
   }
-}
-
-/** Hoja ancha y pesada con runas a lo largo del vaceo. */
-function buildGreatsword(kit: ArmorKit): void {
-  kit
-    .limb([[0, 0, -0.125, 0.0095], [0, 0, 0.05, 0.011]], LEATHER, 6)
-    .dome([0, 0, -0.136], [0.036, 0.036, 0.03], GOLD)
-    .limb([[0, -0.115, 0.085, 0.005], [0, -0.07, 0.06, 0.012], [0, 0, 0.056, 0.017], [0, 0.07, 0.06, 0.012], [0, 0.115, 0.085, 0.005]], GOLD, 5)
-    .blade([[0.06, 0.07, 0], [0.13, 0.088, 0], [0.5, 0.08, 0], [0.76, 0.074, 0], [0.88, 0.002, 0]], 0.019, STEEL)
-    .blade([[0.06, 0.03, 0], [0.42, 0.022, 0], [0.5, 0.002, 0]], 0.026, DARK)
-    .crystal([[0, 0, 0.1, 0.0125], [0, 0, 0.14, 0.0135], [0, 0, 0.15, 0.002]])
-    .crystal([[0, 0, 0.17, 0.0125], [0, 0, 0.22, 0.0132], [0, 0, 0.23, 0.002]])
-    .crystal([[0, 0, 0.25, 0.012], [0, 0, 0.31, 0.0125], [0, 0, 0.32, 0.002]])
-    .crystal([[0, 0, 0.34, 0.0115], [0, 0, 0.41, 0.011], [0, 0, 0.43, 0.001]]);
-}
-
-/** Hoja fina de cazoleta dorada. */
-function buildRapier(kit: ArmorKit): void {
-  kit
-    .limb([[0, 0, -0.05, 0.0085], [0, 0, 0.03, 0.0085]], LEATHER, 6)
-    .dome([0, 0, -0.058], [0.024, 0.024, 0.024], GOLD)
-    .dome([0, 0, 0.038], [0.074, 0.074, 0.03], GOLD)
-    .limb([[-0.056, 0, 0.034, 0.0045], [0.056, 0, 0.034, 0.0045]], GOLD, 5)
-    .limb([[0, -0.034, 0.04, 0.0045], [0, -0.046, 0, 0.0045], [0, -0.03, -0.045, 0.0045]], GOLD, 5)
-    .blade([[0.045, 0.017, 0], [0.45, 0.012, 0], [0.7, 0.008, 0], [0.74, 0.001, 0]], 0.0085, STEEL.scale(1.15))
-    .crystal([[0, 0, 0.055, 0.0062], [0, 0, 0.2, 0.0052], [0, 0, 0.26, 0.001]]);
-}
-
-/** Rama viva y retorcida que sujeta un cristal entre sus brotes. */
-function buildWand(kit: ArmorKit): void {
-  const leaf = new Color3(0.36, 0.62, 0.24);
-  kit
-    .limb([[0, 0, -0.17, 0.007], [0.004, -0.003, -0.08, 0.0105], [0, 0, 0.02, 0.0115], [-0.006, 0.005, 0.13, 0.0115], [0.004, -0.004, 0.24, 0.013], [0, 0, 0.33, 0.0165]], WOOD, 6)
-    .limb([[-0.005, 0.004, 0.1, 0.008], [-0.022, 0.018, 0.15, 0.005], [-0.026, 0.03, 0.19, 0.001]], WOOD, 4)
-    .drum([0, 0, 0.03], [0.03, 0.03], [0.03, 0.03], 0.012, GOLD, 7, [Math.PI / 2, 0, 0])
-    .drum([0, 0, -0.05], [0.027, 0.027], [0.027, 0.027], 0.01, GOLD, 7, [Math.PI / 2, 0, 0])
-    .plate([-0.03, 0.036, 0.185], [0.002, 0.02], [0.002, 0.004], 0.026, leaf, [0.5, 0.3, 0.5])
-    .plate([-0.012, 0.03, 0.17], [0.002, 0.016], [0.002, 0.003], 0.022, leaf, [-0.6, 0.2, -0.3]);
-  for (let i = 0; i < 4; i++) {
-    const angle = (i / 4) * Math.PI * 2 + 0.4;
-    const at = (radius: number, z: number, width: number): [number, number, number, number] => 
-      [Math.cos(angle + z) * radius, Math.sin(angle + z) * radius, z, width];
-    kit.limb([at(0.006, 0.32, 0.009), at(0.036, 0.37, 0.0085), at(0.04, 0.42, 0.0065), at(0.018, 0.475, 0.001)], WOOD, 5);
-  }
-  kit.crystal([[0, 0, 0.35, 0.004], [0, 0, 0.39, 0.0235], [0, 0, 0.41, 0.0235], [0, 0, 0.465, 0.001]], 6);
 }

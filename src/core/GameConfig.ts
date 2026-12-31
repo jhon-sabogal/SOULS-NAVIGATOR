@@ -210,6 +210,11 @@ export const GameConfig = {
       time: { scale: 0.05, holdSeconds: 0.075, recoverySeconds: 0 },
       shake: { intensity: 0.08, seconds: 0.2 },
     },
+    /** Golpe fuerte de la espada pesada. */
+    crushingHit: {
+      time: { scale: 0.04, holdSeconds: 0.12, recoverySeconds: 0.08 },
+      shake: { intensity: 0.15, seconds: 0.32 },
+    },
     criticalHit: {
       time: { scale: 0.05, holdSeconds: 0.09, recoverySeconds: 0.05 },
       shake: { intensity: 0.11, seconds: 0.25 },

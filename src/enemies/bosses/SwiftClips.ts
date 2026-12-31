@@ -136,12 +136,6 @@ export const PIERCE: StrikeClip = {
   ],
 };
 
-/** Lleva el arma atrás enseguida y la aguanta quieta: el golpe llega cuando ya parecía que no. */
-export const hold = ({ keys, recoverFrom }: StrikeClip): StrikeClip => ({
-  recoverFrom,
-  keys: keys.map((frame, index) => (frame.at >= 1 ? frame : { ...frame, at: index === 0 ? 0.36 : 0.9 })),
-});
-
 /** Tajo ascendente: la hoja roza el suelo y acaba por encima del yelmo. */
 export const UPPERCUT: StrikeClip = {
   recoverFrom: 0.45,

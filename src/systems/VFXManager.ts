@@ -15,6 +15,8 @@ import { createRadialTexture, DOT_STOPS } from "./RadialTexture";
 
 export type ImpactKind =
   | "hit"
+  | "crush"
+  | "slash"
   | "critical"
   | "parry"
   | "heavyParry"
@@ -26,6 +28,7 @@ export type ImpactKind =
   | "burn"
   | "lightning"
   | "heal"
+  | "potion"
   | "ultimate";
 
 interface ImpactStyle {
@@ -39,18 +42,21 @@ interface ImpactStyle {
 
 const STYLES: Record<ImpactKind, ImpactStyle> = {
   hit: { sparks: 22, speed: 5, size: 0.07, color: new Color4(1, 0.65, 0.25, 1), flashSize: 0.9, ringSize: 0 },
+  crush: { sparks: 75, speed: 10, size: 0.12, color: new Color4(1, 0.72, 0.4, 1), flashSize: 1.9, ringSize: 2.6 },
+  slash: { sparks: 24, speed: 6, size: 0.065, color: new Color4(0.55, 0.28, 1, 1), flashSize: 0.8, ringSize: 0 },
   critical: { sparks: 55, speed: 8, size: 0.1, color: new Color4(1, 0.8, 0.35, 1), flashSize: 1.6, ringSize: 2.2 },
   parry: { sparks: 90, speed: 10, size: 0.09, color: new Color4(0.65, 0.88, 1, 1), flashSize: 2.2, ringSize: 3.4 },
   heavyParry: { sparks: 170, speed: 14, size: 0.15, color: new Color4(0.75, 0.9, 1, 1), flashSize: 4.4, ringSize: 7 },
   protected: { sparks: 10, speed: 4, size: 0.07, color: new Color4(0.8, 0.4, 1, 1), flashSize: 0.7, ringSize: 0 },
   burst: { sparks: 180, speed: 15, size: 0.16, color: new Color4(1, 0.35, 0.95, 1), flashSize: 6, ringSize: 14 },
   hurt: { sparks: 26, speed: 4, size: 0.09, color: new Color4(1, 0.15, 0.1, 1), flashSize: 0.9, ringSize: 0 },
-  arcane: { sparks: 26, speed: 5, size: 0.08, color: new Color4(0.5, 0.65, 1, 1), flashSize: 1, ringSize: 0 },
+  arcane: { sparks: 26, speed: 5, size: 0.08, color: new Color4(0.22, 0.48, 1, 1), flashSize: 1, ringSize: 0 },
   fire: { sparks: 110, speed: 9, size: 0.16, color: new Color4(1, 0.42, 0.08, 1), flashSize: 3.6, ringSize: 4.4 },
   burn: { sparks: 12, speed: 3, size: 0.09, color: new Color4(1, 0.42, 0.08, 1), flashSize: 0, ringSize: 0 },
-  lightning: { sparks: 45, speed: 8, size: 0.07, color: new Color4(0.75, 0.7, 1, 1), flashSize: 1.6, ringSize: 0 },
-  heal: { sparks: 45, speed: 4, size: 0.09, color: new Color4(0.45, 1, 0.55, 1), flashSize: 2, ringSize: 2.6 },
-  ultimate: { sparks: 140, speed: 13, size: 0.13, color: new Color4(0.45, 1, 0.88, 1), flashSize: 2.6, ringSize: 0 },
+  lightning: { sparks: 45, speed: 8, size: 0.07, color: new Color4(0.86, 0.93, 1, 1), flashSize: 1.6, ringSize: 0 },
+  heal: { sparks: 45, speed: 4, size: 0.09, color: new Color4(0.36, 0.7, 1, 1), flashSize: 2, ringSize: 2.6 },
+  potion: { sparks: 45, speed: 4, size: 0.09, color: new Color4(0.45, 1, 0.55, 1), flashSize: 2, ringSize: 2.6 },
+  ultimate: { sparks: 180, speed: 15, size: 0.16, color: new Color4(0.78, 0.9, 1, 1), flashSize: 3.4, ringSize: 0 },
 };
 
 const FLASH_SECONDS = 0.12;
@@ -86,6 +92,8 @@ export class VFXManager {
 
     this.sparks = {
       hit: this.createSparks("hit", dot),
+      crush: this.createSparks("crush", dot),
+      slash: this.createSparks("slash", dot),
       critical: this.createSparks("critical", dot),
       parry: this.createSparks("parry", dot),
       heavyParry: this.createSparks("heavyParry", dot),
@@ -97,6 +105,7 @@ export class VFXManager {
       burn: this.createSparks("burn", dot),
       lightning: this.createSparks("lightning", dot),
       heal: this.createSparks("heal", dot),
+      potion: this.createSparks("potion", dot),
       ultimate: this.createSparks("ultimate", dot),
     };
     this.bolt = new LightningBolt(scene);

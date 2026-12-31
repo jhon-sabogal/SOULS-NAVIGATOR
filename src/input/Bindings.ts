@@ -43,8 +43,8 @@ export const ACTION_LABELS: Record<BindableAction, string> = {
   potion: "Beber poción",
   interact: "Interactuar",
   greatsword: "Espada pesada",
-  rapier: "Florete",
-  wand: "Varita",
+  rapier: "Katana",
+  wand: "Bastón",
   character: "Personaje",
   pause: "Pausa",
 };

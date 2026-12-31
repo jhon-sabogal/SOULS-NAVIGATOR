@@ -20,6 +20,7 @@ const SHARED_SOUNDS: Partial<Record<BossSignal, SoundName>> = {
   blade: "groundHit",
   pound: "groundHit",
   stomp: "groundHit",
+  quake: "quake",
   cataclysm: "cataclysm",
   releaseSpecial: "pierceRelease",
   transition: "corruption",
@@ -71,6 +72,13 @@ export class BossFeedback {
       case "stomp":
         this.shakeNear(position, feedback.bossSlam);
         break;
+      case "spent":
+        // La combinación ha terminado: se le oye recuperar el aliento.
+        if (boss.isMassive) audio.play("colossalPant", { position });
+        break;
+      case "quake":
+        this.shakeNear(position, feedback.bossBurst.shake);
+        break;
       case "chargeSpecial":
         audio.play(boss.isMassive ? "cataclysmCharge" : "pierceCharge", {
           position,
@@ -102,14 +110,16 @@ export class BossFeedback {
   private playWindup({ currentStrike, attack, isMassive }: Boss, position: Vector3): void {
     if (!currentStrike) return;
     const options = { position, seconds: attack.current?.windupSeconds };
-    if (isMassive) this.audio.play(currentStrike.impact ? "greatLift" : "greatDrag", options);
+    if (isMassive && currentStrike.tempo === "late") this.audio.play("greatHold", options);
+    else if (isMassive && currentStrike.tempo === "quick") this.audio.play("greatSnatch", options);
+    else if (isMassive) this.audio.play(currentStrike.impact ? "greatLift" : "greatDrag", options);
     else if (currentStrike.isKick) this.audio.play("kickReady", options);
     else this.audio.play(currentStrike.attack.isThrust ? "thrustReady" : "cutReady", options);
   }
 
   private playSwing({ currentStrike, isMassive }: Boss, position: Vector3): void {
     // El pisotón no mueve el arma: ya suena al caer.
-    if (!currentStrike || currentStrike.impact === "stomp") return;
+    if (!currentStrike || (isMassive && currentStrike.isKick)) return;
     if (isMassive) this.audio.play("colossalSwing", { position });
     else if (currentStrike.isKick) this.audio.play("swiftKick", { position });
     else this.audio.play(currentStrike.attack.isThrust ? "swiftThrust" : "swiftCut", { position });

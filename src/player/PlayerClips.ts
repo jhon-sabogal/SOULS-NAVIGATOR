@@ -38,52 +38,58 @@ const GREATSWORD_GUARD: Pose = {
 };
 const heavy = createKeyBuilder(GREATSWORD_GUARD);
 
+/** La hoja sale del hombro, tira del cuerpo entero y lo arrastra más allá del golpe. */
 const GREATSWORD_LIGHT: StrikeClip = {
-  recoverFrom: 0.4,
+  recoverFrom: 0.52,
   keys: [
-    heavy(0.7, "smooth", { hipZ: -0.025, hipY: -0.05, twist: 68, lean: 6, tilt: 7, armYaw: 106, reach: 0.24, gripY: 0.61, bladeYaw: 146, bladePitch: -16, bladeRoll: 80, headYaw: -52 }),
-    heavy(1, "in", { hipZ: 0.05, hipY: -0.07, twist: 14, lean: 20, armYaw: 40, reach: 0.31, gripY: 0.57, bladeYaw: 40, bladePitch: 2, bladeRoll: 86, headYaw: -8, footLZ: 0.19, footRZ: -0.16 }),
-    heavy(1.7, "linear", { hipZ: 0.06, hipY: -0.075, twist: -44, lean: 22, tilt: -5, armYaw: -40, reach: 0.29, gripY: 0.5, bladeYaw: -86, bladePitch: 8, bladeRoll: 90, headYaw: 32, footLZ: 0.19, footRZ: -0.16 }),
-    heavy(2.3, "out", { hipZ: 0.05, hipY: -0.075, twist: -56, lean: 20, tilt: -7, armYaw: -56, reach: 0.25, gripY: 0.48, bladeYaw: -126, bladePitch: 12, bladeRoll: 90, headYaw: 40, footLZ: 0.19, footRZ: -0.16 }),
+    heavy(0.42, "smooth", { hipZ: -0.02, hipY: -0.03, twist: 58, lean: 2, tilt: 5, armYaw: 92, reach: 0.2, gripY: 0.7, bladeYaw: 158, bladePitch: -34, bladeRoll: 50, headYaw: -44 }),
+    heavy(0.8, "smooth", { hipZ: -0.035, hipY: -0.075, twist: 78, lean: 9, tilt: 9, armYaw: 116, reach: 0.25, gripY: 0.58, bladeYaw: 160, bladePitch: -10, bladeRoll: 82, headYaw: -60, footLZ: 0.08, footRZ: -0.16 }),
+    heavy(1, "in", { hipZ: 0.06, hipY: -0.085, twist: 16, lean: 23, armYaw: 42, reach: 0.32, gripY: 0.56, bladeYaw: 42, bladePitch: 2, bladeRoll: 88, headYaw: -10, footLZ: 0.22, footRZ: -0.17 }),
+    heavy(1.7, "linear", { hipZ: 0.075, hipY: -0.09, twist: -50, lean: 26, tilt: -7, armYaw: -46, reach: 0.31, gripY: 0.47, bladeYaw: -92, bladePitch: 10, bladeRoll: 90, headYaw: 36, footLZ: 0.22, footRZ: -0.15 }),
+    heavy(2.2, "out", { hipX: -0.02, hipZ: 0.07, hipY: -0.095, twist: -74, lean: 24, tilt: -11, armYaw: -70, reach: 0.27, gripY: 0.42, bladeYaw: -146, bladePitch: 17, bladeRoll: 90, headYaw: 54, footLZ: 0.22, footRZ: -0.08 }),
+    heavy(2.5, "smooth", { hipX: -0.015, hipZ: 0.05, hipY: -0.09, twist: -68, lean: 24, tilt: -9, armYaw: -66, reach: 0.25, gripY: 0.41, bladeYaw: -140, bladePitch: 18, bladeRoll: 90, headYaw: 50, headPitch: 6, footLZ: 0.22, footRZ: -0.08 }),
   ],
 };
 
 /** Revés: sale cuando el tajo anterior ha dejado la espada a la izquierda. */
 const GREATSWORD_BACKHAND: StrikeClip = {
-  recoverFrom: 0.4,
+  recoverFrom: 0.52,
   keys: [
-    heavy(0.7, "smooth", { hipZ: -0.02, hipY: -0.05, twist: -60, lean: 8, tilt: -7, armYaw: -54, reach: 0.23, gripY: 0.62, bladeYaw: -142, bladePitch: -16, bladeRoll: 90, headYaw: 46, footLZ: 0.14, footRZ: -0.12 }),
-    heavy(1, "in", { hipZ: 0.05, hipY: -0.07, twist: -8, lean: 20, armYaw: 2, reach: 0.31, gripY: 0.58, bladeYaw: -36, bladePitch: 2, bladeRoll: 90, headYaw: 6, footLZ: -0.06, footRZ: 0.14 }),
-    heavy(1.7, "linear", { hipZ: 0.05, hipY: -0.075, twist: 46, lean: 20, tilt: 5, armYaw: 74, reach: 0.3, gripY: 0.52, bladeYaw: 90, bladePitch: 6, bladeRoll: 90, headYaw: -32, footLZ: -0.06, footRZ: 0.14 }),
-    heavy(2.3, "out", { hipZ: 0.04, hipY: -0.07, twist: 58, lean: 18, tilt: 7, armYaw: 92, reach: 0.27, gripY: 0.5, bladeYaw: 124, bladePitch: 10, bladeRoll: 90, headYaw: -42, footLZ: -0.06, footRZ: 0.14 }),
+    heavy(0.75, "smooth", { hipZ: -0.03, hipY: -0.08, twist: -74, lean: 11, tilt: -10, armYaw: -64, reach: 0.24, gripY: 0.58, bladeYaw: -158, bladePitch: -10, bladeRoll: 90, headYaw: 56, footLZ: 0.16, footRZ: -0.13 }),
+    heavy(1, "in", { hipZ: 0.06, hipY: -0.085, twist: -8, lean: 23, armYaw: 2, reach: 0.32, gripY: 0.57, bladeYaw: -36, bladePitch: 2, bladeRoll: 90, headYaw: 6, footLZ: -0.07, footRZ: 0.17 }),
+    heavy(1.7, "linear", { hipZ: 0.07, hipY: -0.09, twist: 52, lean: 24, tilt: 7, armYaw: 80, reach: 0.31, gripY: 0.5, bladeYaw: 98, bladePitch: 8, bladeRoll: 90, headYaw: -36, footLZ: -0.07, footRZ: 0.17 }),
+    heavy(2.3, "out", { hipX: 0.02, hipZ: 0.06, hipY: -0.09, twist: 74, lean: 21, tilt: 11, armYaw: 104, reach: 0.28, gripY: 0.46, bladeYaw: 146, bladePitch: 15, bladeRoll: 90, headYaw: -54, headPitch: 4, footLZ: -0.01, footRZ: 0.17 }),
   ],
 };
 
+/** La alza con todo el cuerpo y la deja caer hasta que se hunde en el suelo; luego tiene que arrancarla. */
 const GREATSWORD_HEAVY: StrikeClip = {
-  recoverFrom: 0.5,
+  recoverFrom: 0.6,
   keys: [
-    heavy(0.55, "smooth", { hipY: 0, hipZ: -0.035, lean: -11, twist: 12, armYaw: 18, reach: 0.1, gripY: 0.98, bladeYaw: 4, bladePitch: -124, headPitch: 6, headYaw: -9, footLZ: 0.07, footRZ: -0.13 }),
-    heavy(0.86, "linear", { hipY: 0.005, hipZ: -0.045, lean: -16, twist: 12, armYaw: 18, reach: 0.09, gripY: 1, bladeYaw: 4, bladePitch: -138, headPitch: 9, headYaw: -9, footLZ: 0.07, footRZ: -0.13 }),
-    heavy(1, "in", { hipY: -0.1, hipZ: 0.07, lean: 34, twist: 0, armYaw: 6, reach: 0.33, gripY: 0.54, bladeYaw: 0, bladePitch: 6, headPitch: -16, headYaw: 0, footLZ: 0.24, footRZ: -0.18 }),
-    heavy(1.5, "out", { hipY: -0.15, hipZ: 0.08, lean: 44, twist: -2, armYaw: 4, reach: 0.31, gripY: 0.34, bladeYaw: 0, bladePitch: 20, headPitch: -20, headYaw: 0, footLZ: 0.24, footRZ: -0.18 }),
-    heavy(2.4, "linear", { hipY: -0.15, hipZ: 0.08, lean: 45, twist: -2, armYaw: 4, reach: 0.31, gripY: 0.33, bladeYaw: 0, bladePitch: 20, headPitch: -18, headYaw: 0, footLZ: 0.24, footRZ: -0.18 }),
+    heavy(0.3, "smooth", { hipY: -0.09, hipZ: -0.02, lean: 16, twist: 30, armYaw: 60, reach: 0.22, gripY: 0.5, bladeYaw: 60, bladePitch: 6, headYaw: -24, footLZ: 0.08, footRZ: -0.15 }),
+    heavy(0.72, "smooth", { hipY: 0.01, hipZ: -0.045, lean: -15, twist: 12, armYaw: 18, reach: 0.1, gripY: 1.02, bladeYaw: 4, bladePitch: -124, headPitch: 8, headYaw: -9, footLZ: 0.09, footRZ: -0.15 }),
+    heavy(0.88, "linear", { hipY: 0.015, hipZ: -0.055, lean: -20, twist: 12, armYaw: 18, reach: 0.09, gripY: 1.04, bladeYaw: 4, bladePitch: -142, headPitch: 11, headYaw: -9, footLY: 0.05, footLZ: 0.13, footRZ: -0.15 }),
+    heavy(1, "in", { hipY: -0.13, hipZ: 0.08, lean: 38, twist: 0, armYaw: 6, reach: 0.33, gripY: 0.46, bladeYaw: 0, bladePitch: 12, headPitch: -18, headYaw: 0, footLZ: 0.27, footRZ: -0.2 }),
+    heavy(1.35, "out", { hipY: -0.18, hipZ: 0.09, lean: 50, twist: -2, armYaw: 4, reach: 0.31, gripY: 0.3, bladeYaw: 0, bladePitch: 19, headPitch: -22, headYaw: 0, footLZ: 0.27, footRZ: -0.2 }),
+    heavy(2.3, "linear", { hipY: -0.18, hipZ: 0.09, lean: 51, twist: -2, armYaw: 4, reach: 0.31, gripY: 0.29, bladeYaw: 0, bladePitch: 19, headPitch: -18, headYaw: 0, footLZ: 0.27, footRZ: -0.2 }),
+    heavy(2.6, "smooth", { hipY: -0.13, hipZ: 0.03, lean: 32, twist: 8, armYaw: 10, reach: 0.25, gripY: 0.36, bladeYaw: 2, bladePitch: 14, headPitch: -10, headYaw: -4, footLZ: 0.27, footRZ: -0.2 }),
   ],
 };
 
-/** Reúne la energía en la hoja, salta y la clava en el suelo. */
+/** Reúne la energía en la hoja, salta y parte el suelo. */
 const GREATSWORD_ULTIMATE: StrikeClip = {
-  recoverFrom: 0.55,
+  recoverFrom: 0.6,
   keys: [
-    heavy(0.32, "smooth", { hipY: -0.05, lean: 4, twist: 0, armYaw: 6, reach: 0.21, gripY: 0.64, bladeYaw: 0, bladePitch: -88, headPitch: -2, headYaw: 0 }),
-    heavy(0.5, "linear", { hipY: -0.13, lean: 14, twist: 0, armYaw: 6, reach: 0.2, gripY: 0.6, bladeYaw: 0, bladePitch: -92, headPitch: -8, headYaw: 0 }),
-    heavy(0.76, "out", { hipY: 0.16, hipZ: 0, lean: -14, twist: 0, armYaw: 6, reach: 0.1, gripY: 1.16, bladeYaw: 0, bladePitch: -112, headPitch: 6, headYaw: 0, footLY: 0.17, footLZ: 0.05, footRY: 0.13, footRZ: -0.16 }),
-    heavy(0.9, "linear", { hipY: 0.17, hipZ: 0, lean: -18, twist: 0, armYaw: 6, reach: 0.09, gripY: 1.17, bladeYaw: 0, bladePitch: -134, headPitch: 9, headYaw: 0, footLY: 0.17, footLZ: 0.07, footRY: 0.14, footRZ: -0.16 }),
-    heavy(1, "in", { hipY: -0.21, hipZ: 0.05, lean: 46, twist: 0, armYaw: 2, reach: 0.33, gripY: 0.3, bladeYaw: 0, bladePitch: 21, headPitch: -24, headYaw: 0, footLZ: 0.22, footRZ: -0.2 }),
-    heavy(2.5, "linear", { hipY: -0.22, hipZ: 0.05, lean: 48, twist: 0, armYaw: 2, reach: 0.33, gripY: 0.29, bladeYaw: 0, bladePitch: 21, headPitch: -14, headYaw: 0, footLZ: 0.22, footRZ: -0.2 }),
+    heavy(0.28, "smooth", { hipY: -0.05, lean: 4, twist: 0, armYaw: 6, reach: 0.21, gripY: 0.64, bladeYaw: 0, bladePitch: -88, headPitch: -2, headYaw: 0 }),
+    heavy(0.48, "linear", { hipY: -0.18, lean: 22, twist: 10, armYaw: 20, reach: 0.2, gripY: 0.52, bladeYaw: 20, bladePitch: -70, headPitch: -12, headYaw: -6 }),
+    heavy(0.74, "out", { hipY: 0.36, hipZ: 0, lean: -16, twist: 0, armYaw: 6, reach: 0.1, gripY: 1.38, bladeYaw: 0, bladePitch: -112, headPitch: 6, headYaw: 0, footLY: 0.4, footLZ: 0.06, footRY: 0.32, footRZ: -0.17 }),
+    heavy(0.9, "linear", { hipY: 0.37, hipZ: 0.01, lean: -22, twist: 0, armYaw: 6, reach: 0.09, gripY: 1.4, bladeYaw: 0, bladePitch: -140, headPitch: 12, headYaw: 0, footLY: 0.41, footLZ: 0.09, footRY: 0.34, footRZ: -0.19 }),
+    heavy(1, "in", { hipY: -0.21, hipZ: 0.05, lean: 48, twist: 0, armYaw: 2, reach: 0.33, gripY: 0.3, bladeYaw: 0, bladePitch: 19, headPitch: -24, headYaw: 0, footLZ: 0.24, footRZ: -0.22 }),
+    heavy(2.55, "linear", { hipY: -0.22, hipZ: 0.05, lean: 50, twist: 0, armYaw: 2, reach: 0.33, gripY: 0.29, bladeYaw: 0, bladePitch: 19, headPitch: -14, headYaw: 0, footLZ: 0.24, footRZ: -0.22 }),
   ],
 };
 
-// --- Florete: de lado, preciso y siempre listo para la siguiente estocada -------------------------
+// --- Katana: de lado, precisa y siempre lista para el siguiente corte -----------------------------
 
 const RAPIER_CALM: Pose = { ...STANDING, twist: 2, armYaw: 64, gripY: 0.475, bladeYaw: 16, bladePitch: 32 };
 const RAPIER_GUARD: Pose = {
@@ -136,40 +142,39 @@ const RAPIER_LUNGE: StrikeClip = {
   ],
 };
 
-/** Saludo, y siete estocadas a distintas alturas; la última, a fondo. */
-function createRapierDance(): StrikeClip {
-  const heights = [0.65, 0.54, 0.73, 0.5, 0.69, 0.57, 0.61];
-  const sides = [-5, 6, 3, -7, -2, 7, 0];
+/** Alza la hoja y encadena siete cortes de lado a lado, cada uno en su diagonal. */
+function createKatanaDance(): StrikeClip {
+  // Cuánto baja cada corte de un lado al otro: positivo si cae, negativo si sube.
+  const drops = [0.2, -0.16, 0.05, 0.24, -0.2, -0.04, 0.12];
+  const cuts = drops.length;
+  const pose = (i: number, side: number, progress: number): Partial<Pose> => {
+    const isLast = i === cuts - 1;
+    const yaw = side * (isLast ? 128 : 104) * -progress;
+    const step = i % 2 ? 0.17 : 0.24;
+    return {
+      hipZ: isLast ? 0.09 : 0.05, hipY: isLast ? -0.14 : -0.085, lean: isLast ? 24 : 16, tilt: side * progress * -7,
+      twist: -22 + yaw * 0.36, headYaw: 20 - yaw * 0.3, headPitch: -8,
+      armYaw: 14 + yaw * 0.52, reach: 0.39 - 0.07 * Math.abs(progress), gripY: 0.63 - drops[i] * progress,
+      bladeYaw: yaw, bladePitch: drops[i] * 95 * progress, bladeRoll: 90,
+      offX: -0.13, offY: 0.1, offZ: -0.17, footRZ: isLast ? 0.3 : step, footLZ: isLast ? -0.26 : step - 0.38,
+    };
+  };
   const keys: ClipKey[] = [
-    light(0.4, "smooth", { hipY: -0.01, lean: 0, twist: -24, armYaw: 10, reach: 0.2, gripY: 0.69, bladeYaw: 0, bladePitch: -88, headYaw: 22, offX: -0.16, offY: 0.02, offZ: -0.04 }),
-    light(0.7, "linear", { hipY: -0.01, lean: 0, twist: -24, armYaw: 10, reach: 0.2, gripY: 0.7, bladeYaw: 0, bladePitch: -90, headYaw: 22, offX: -0.16, offY: 0.02, offZ: -0.04 }),
-    light(0.9, "smooth", { hipZ: -0.04, hipY: -0.1, lean: 14, twist: 24, armYaw: 104, reach: 0.18, gripY: 0.62, bladeYaw: 0, bladePitch: 0, headYaw: -18, offZ: 0.18 }),
+    light(0.4, "smooth", { hipY: -0.01, lean: 0, twist: -24, armYaw: 10, reach: 0.2, gripY: 0.69, bladeYaw: 0, bladePitch: -88, headYaw: 22, offX: -0.1, offY: 0.12, offZ: 0.1 }),
+    light(0.68, "linear", { hipY: -0.01, lean: 0, twist: -24, armYaw: 10, reach: 0.2, gripY: 0.7, bladeYaw: 0, bladePitch: -90, headYaw: 22, offX: -0.1, offY: 0.12, offZ: 0.1 }),
+    light(0.92, "smooth", pose(0, 1, -1)),
   ];
-  heights.forEach((gripY, i) => {
-    const isLast = i === heights.length - 1;
-    const step = i % 2 ? 0.18 : 0.26;
-    keys.push(
-      light(1 + (i + 0.08) / heights.length, "in", {
-        hipZ: isLast ? 0.13 : 0.07, hipY: isLast ? -0.16 : -0.09, lean: isLast ? 30 : 22, twist: -58,
-        armYaw: sides[i] + 4, reach: 0.45, gripY, bladeYaw: sides[i], bladePitch: (gripY - 0.61) * -70,
-        headYaw: 52, headPitch: -10, offX: -0.1, offY: 0.08, offZ: -0.25,
-        footRZ: isLast ? 0.37 : step, footLZ: isLast ? -0.3 : step - 0.42,
-      }),
-    );
-    if (isLast) return;
-    keys.push(
-      light(1 + (i + 0.55) / heights.length, "out", {
-        hipZ: 0.01, hipY: -0.08, lean: 16, twist: -14, armYaw: 62 + sides[i] * 2, reach: 0.2,
-        gripY: (gripY + heights[i + 1]) / 2, bladeYaw: sides[i + 1] * 1.6, bladePitch: 0, headYaw: 14, headPitch: -8,
-        offX: -0.12, offY: 0.14, offZ: 0, footRZ: 0.14, footLZ: -0.14,
-      }),
-    );
-  });
-  keys.push(light(2.4, "linear", { ...keys[keys.length - 1].pose, hipY: -0.165 }));
-  return { recoverFrom: 0.45, keys };
+  for (let i = 0; i < cuts; i++) {
+    const side = i % 2 ? -1 : 1;
+    keys.push(light(1 + (i + 0.06) / cuts, "in", pose(i, side, 0)), light(1 + (i + 0.5) / cuts, "out", pose(i, side, 1)));
+    // La muñeca se da la vuelta y la hoja ya está armada para volver.
+    if (i < cuts - 1) keys.push(light(1 + (i + 0.72) / cuts, "smooth", pose(i + 1, -side, -1)));
+  }
+  keys.push(light(2.45, "linear", pose(cuts - 1, 1, 1.06)));
+  return { recoverFrom: 0.5, keys };
 }
 
-// --- Varita: brazos, manos y cuerpo dirigen la magia ----------------------------------------------
+// --- Bastón: brazos, manos y cuerpo dirigen la magia ----------------------------------------------
 
 const WAND_CALM: Pose = { ...STANDING, armYaw: 50, reach: 0.18, gripY: 0.5, bladeYaw: 12, bladePitch: -44 };
 const WAND_GUARD: Pose = {
@@ -222,7 +227,7 @@ const WAND_LIGHTNING: StrikeClip = {
   ],
 };
 
-/** Se recoge sobre la varita y la alza al terminar. */
+/** Se recoge sobre el bastón y lo alza al terminar. */
 const WAND_HEAL: StrikeClip = {
   recoverFrom: 0.3,
   keys: [
@@ -233,7 +238,7 @@ const WAND_HEAL: StrikeClip = {
   ],
 };
 
-/** Se eleva un palmo y dirige la tormenta, alternando la varita y la mano libre. */
+/** Se eleva un palmo y dirige la tormenta, alternando el bastón y la mano libre. */
 function createWandStorm(): StrikeClip {
   const floating = { hipY: 0.075, footLY: 0.1, footLZ: 0.04, footRY: 0.06, footRZ: -0.09 };
   const keys: ClipKey[] = [
@@ -294,7 +299,7 @@ export const WEAPON_STYLES: Record<WeaponType, WeaponStyle> = {
     calm: WAND_CALM,
     guard: WAND_GUARD,
     run: { ...WAND_CALM, lean: 15, headPitch: -9, armYaw: 72, reach: 0.2, gripY: 0.53, bladeYaw: 8, bladePitch: -16, offX: -0.14, offY: 0.04, offZ: 0.07 },
-    // Planta la varita entre los dos, con la palma detrás del cristal.
+    // Planta el bastón entre los dos, con la palma detrás de la piedra.
     parry: [
       magic(0.28, "out", { hipZ: 0.02, hipY: -0.05, lean: 5, twist: 0, armYaw: 8, reach: 0.28, gripY: 0.53, bladeYaw: 0, bladePitch: -86, headYaw: 0, offX: -0.03, offY: 0.17, offZ: 0.21 }),
       magic(1, "linear", { hipZ: 0.03, hipY: -0.055, lean: 8, twist: 0, armYaw: 7, reach: 0.31, gripY: 0.54, bladeYaw: 0, bladePitch: -84, headYaw: 0, offX: -0.03, offY: 0.18, offZ: 0.235 }),
@@ -406,7 +411,7 @@ export const ATTACK_CLIPS: Readonly<Record<string, readonly StrikeClip[]>> = {
   rapier_cut: [RAPIER_CUT],
   rapier_finisher: [RAPIER_FINISHER],
   rapier_lunge: [RAPIER_LUNGE],
-  rapier_ultimate: [createRapierDance()],
+  rapier_ultimate: [createKatanaDance()],
   spell_projectile: [WAND_PROJECTILE, WAND_PROJECTILE_BACK],
   spell_fire: [WAND_FIRE],
   spell_electricity: [WAND_LIGHTNING],

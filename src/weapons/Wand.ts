@@ -5,8 +5,8 @@ import type { Weapon, WeaponAttacks, WeaponStats } from "./Weapon";
 /** Hechizos a distancia y curación. Su parry deja pasar parte del daño. */
 export class Wand implements Weapon {
   public readonly type = "wand" as const;
-  public readonly name = "Varita mágica";
-  public readonly category = "Catalizador de madera · Magia";
+  public readonly name = "Bastón mágico";
+  public readonly category = "Raíz antigua y piedra azul · Magia";
   public readonly ultimateName = "Tormenta arcana";
   public readonly ultimateDescription = "Una ráfaga de proyectiles que persiguen al enemigo";
 

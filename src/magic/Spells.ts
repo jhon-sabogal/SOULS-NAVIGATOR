@@ -23,7 +23,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   projectile: {
     name: "Proyectil",
     cooldownSeconds: 0.8,
-    light: new Color3(0.42, 0.62, 1),
+    light: new Color3(0.14, 0.4, 1),
     cast: {
       ...CAST,
       id: "spell_projectile",
@@ -55,7 +55,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   electricity: {
     name: "Electricidad",
     cooldownSeconds: 12,
-    light: new Color3(0.72, 0.68, 1),
+    light: new Color3(0.88, 0.94, 1),
     cast: {
       ...CAST,
       id: "spell_electricity",
@@ -72,7 +72,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   heal: {
     name: "Curación",
     cooldownSeconds: 20,
-    light: new Color3(0.4, 1, 0.5),
+    light: new Color3(0.3, 0.66, 1),
     cast: {
       ...CAST,
       id: "spell_heal",

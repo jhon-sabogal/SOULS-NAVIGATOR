@@ -125,7 +125,7 @@ export class PlayerAnimator {
     this.model.cape.update(dt, gait.forward, gait.sideways);
     const drinking = attack.current?.usesPotion && (attack.phase !== "windup" || attack.phaseProgress > 0.2);
     for (const mesh of this.model.flask) mesh.setEnabled(drinking === true && !(attack.phase === "recovery" && attack.phaseProgress > 0.6));
-    this.effects.update(dt, combat, state.isDead);
+    this.effects.update(dt, combat, state.isDead, this.restTime < ALERT_SECONDS);
   }
 
   /** Con el mundo en pausa: postura tranquila para el retrato. */
@@ -151,9 +151,10 @@ export class PlayerAnimator {
     this.play("death", createDeath(this.style.guard), DEATH_SECONDS, 1);
   }
 
-  /** Se tiñe de rojo un instante al recibir un golpe. */
+  /** Se tiñe de rojo un instante al recibir un golpe, y de azul suave mientras se cura. */
   public setHurt(isHurt: boolean): void {
-    this.model.material.aura.set(1, 0.12, 0.1, isHurt ? 0.75 : 0);
+    if (isHurt) this.model.material.aura.set(1, 0.12, 0.1, 0.75);
+    else this.model.material.aura.set(0.3, 0.66, 1, this.effects.healing * 0.55);
   }
 
   public reset(): void {

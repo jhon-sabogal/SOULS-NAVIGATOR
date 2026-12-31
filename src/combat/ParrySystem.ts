@@ -6,7 +6,7 @@ export type ParryPhase = "window" | "recovery";
 
 /**
  * Parry con una ventana breve de éxito seguida de una recuperación en la que se queda expuesto.
- * La ventana es igual para las tres armas; el daño que deja pasar la varita lo define cada arma.
+ * La ventana es igual para las tres armas; el daño que deja pasar el bastón lo define cada arma.
  */
 export class ParrySystem {
   /** Segundos desde que empezó el parry, o null si no hay ninguno en curso. */

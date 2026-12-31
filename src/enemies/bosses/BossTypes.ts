@@ -7,8 +7,8 @@ export type BossId = "swiftKnight" | "colossalKnight";
 
 export type BossPhase = 1 | 2;
 
-/** Aterrizar de un salto, clavar el arma en el suelo, golpearlo de plano, pisarlo o partirlo. */
-export type BossImpact = "landing" | "blade" | "pound" | "stomp" | "cataclysm";
+/** Aterrizar de un salto, clavar el arma en el suelo, golpearlo de plano, pisarlo, hundirlo de un pisotón o partirlo. */
+export type BossImpact = "landing" | "blade" | "pound" | "stomp" | "quake" | "cataclysm";
 
 /** Un golpe con su animación y cómo se mueve el jefe mientras lo da. */
 export interface BossStrike {
@@ -30,6 +30,8 @@ export interface BossStrike {
   isLink?: boolean;
   /** Golpea con la pierna derecha, no con el arma. */
   isKick?: boolean;
+  /** Ritmo que se sale de lo normal: suena distinto, para reconocerlo sin mirar. */
+  tempo?: "quick" | "late";
   /** Efecto que produce contra el suelo al golpear. */
   impact?: BossImpact;
 }
@@ -46,6 +48,8 @@ export interface BossManeuver {
   recoverySeconds: number;
   /** Metros por segundo. */
   speed: number;
+  /** Giro hacia el jugador, en radianes por segundo. */
+  turnRate?: number;
   /** La carrera termina a esta distancia del jugador. */
   stopDistance?: number;
 }
@@ -105,6 +109,10 @@ export interface BossDefinition {
   deathSeconds: number;
   /** Se aparta si lo atacan sin que haya una apertura clara. */
   retreat?: { step: BossManeuver; triggerDistance: number; reactionSeconds: number; cooldownSeconds: number };
+  /** Golpe con el que se gira contra quien lleva demasiado tiempo a su espalda. */
+  rearGuard?: { step: BossStrike; afterSeconds: number; angleDegrees: number; maxDistance: number };
+  /** Desde que empieza un especial, tiempo en que no elige ningún otro. */
+  specialGapSeconds?: number;
   /** Al encadenar tras un parry, la preparación dura al menos esto. */
   minResumeWindup: number;
   patterns: readonly BossPattern[];

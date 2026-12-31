@@ -74,7 +74,7 @@ interface SpellSlot {
   ratio: number;
 }
 
-/** Arma equipada, su definitiva y, con la varita, los hechizos. Las otras armas solo salen al cambiar. */
+/** Arma equipada, su definitiva y, con el bastón, los hechizos. Las otras armas solo salen al cambiar. */
 export class WeaponPanel {
   private readonly root: HTMLElement;
   private readonly arsenal: HTMLElement;

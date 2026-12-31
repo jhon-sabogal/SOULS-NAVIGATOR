@@ -87,7 +87,7 @@ export class CombatSystem {
     const { attack, dodge, parry, weapons, lastRefusal } = this.player.combat;
     if (attack.newHits > 0 && attack.current && isMelee(attack.current)) {
       const { kind, hitCount } = attack.current;
-      // Las ráfagas suenan como golpes ligeros, uno por estocada.
+      // Las ráfagas suenan como golpes ligeros, uno por corte.
       const isHeavy = kind !== "light" && !hitCount;
       this.emitAtPlayer("swing", { isHeavy, attack: attack.current, weapon: weapons.active.type });
     }
@@ -180,7 +180,7 @@ export class CombatSystem {
     position: Vector3,
   ): void => {
     const isCritical = enemy.isVulnerable;
-    // Un hechizo en vuelo sigue siendo de la varita aunque ya se lleve otra arma.
+    // Un hechizo en vuelo sigue siendo del bastón aunque ya se lleve otra arma.
     const weapon = attack.spell ? "wand" : this.player.combat.weapons.active.type;
     const event = {
       position,
@@ -286,7 +286,7 @@ export class CombatSystem {
       if (ultimate.addParry(rhythm.multiplier)) {
         this.emitAtPlayer("ultimateReady", { weapon: weapons.active.type });
       }
-      // La varita deja pasar daño: el parry podría ser mortal.
+      // El bastón deja pasar daño: el parry podría ser mortal.
       if (player.stats.health.isDead) player.onHit();
     } else {
       this.damage.apply(player.stats.health, { ...hit, multiplier });

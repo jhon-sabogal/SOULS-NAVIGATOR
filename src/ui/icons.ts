@@ -23,29 +23,26 @@ export const EMBLEM = icon(
 
 export const WEAPON_ICONS: Record<WeaponType, string> = {
   greatsword: icon(
-    `<g transform="rotate(45 32 32)">
-      <path d="M32-7 39.5 1.5V40H24.5V1.5Z"/>
-      <path d="M32 3V37" stroke="#0b0f18" stroke-opacity="0.5" stroke-width="2.6"/>
-      <path d="M24.5 12 21.5 15 24.5 18ZM39.5 12 42.5 15 39.5 18Z"/>
-      <path d="M16 39 19 45.5H45L48 39 43.5 41H20.5Z"/>
-      <path d="M29.4 46H34.6V60H29.4Z" opacity="0.85"/><circle cx="32" cy="64" r="4.6"/>
+    `<g transform="translate(3 3.5) scale(0.88) rotate(45 32 32)">
+      <path d="M22-1 42-12V13L39.5 15.5 42 18V41H22V24L24.5 21.5 22 19Z"/>
+      <path d="M27.5 4V38M34 10 31 20M36 24 33.5 32" fill="none" stroke="#0b0f18" stroke-opacity="0.5" stroke-width="2"/>
+      <path d="M17 42H47V47.500H17Z"/>
+      <path d="M29 48.500H35V67H29Z" opacity="0.85"/><path d="M27.5 68H36.500V72H27.500Z"/>
     </g>`,
   ),
   rapier: icon(
-    `<g transform="rotate(45 32 32)">
-      <path d="M32-9 33.5 3 34 43H30L30.5 3Z"/>
-      <path d="M22 44C24 37.5 40 37.5 42 44L39 47.5H25Z"/>
-      <path d="M30.2 47H33.8V61H30.2Z" opacity="0.85"/><circle cx="32" cy="63.5" r="3.1"/>
-      <path d="M40.5 46.5C45 52 42 60 33.5 61.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
-      <path d="M19 42.5H45" stroke="currentColor" stroke-width="1.9"/>
-    </g>`,
+    `<path d="M56 4C52 22 41 33 24.5 43.500L21.3 40C36 30 47 19 56 4Z"/>
+    <path d="M55 7C49 21 38 31 24 41" fill="none" stroke="#0b0f18" stroke-opacity="0.45" stroke-width="1.2"/>
+    <circle cx="19" cy="38.5" r="3.5"/><circle cx="25.5" cy="45.5" r="3.5"/><circle cx="25" cy="38.8" r="3"/>
+    <path d="M20.5 41 23.5 44.2 10.5 57.5 7 54Z" opacity="0.85"/>
+    <path d="M17.5 43.5 21 47M13.7 47.3 17.2 50.800M10 51 13.5 54.5" stroke="#0b0f18" stroke-opacity="0.6" stroke-width="1.6"/>`,
   ),
   wand: icon(
-    `<path d="M12.5 55C17 47 22 45.5 26 38.5 28.5 34 31 33 35.5 28L39 31.5C34.5 36 34 38.5 29.8 42.4 24 48 20.5 51 16.5 58.5Z"/>
-    <path d="M27.5 37.5C24 35 23.5 31.5 26 28.5M31.5 39C35.5 41.5 38.5 40.5 40.5 37.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
-    <path d="M44.5 9 52 19.5 44.5 32 37 19.5Z"/><path d="M44.5 9V32M37 19.5H52" stroke="#0b0f18" stroke-opacity="0.4" stroke-width="1.2"/>
-    <path d="M33 27.5C33.5 32 36.5 35 41 35.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
-    <path d="M57 6 58.2 9.8 62 11 58.2 12.2 57 16 55.8 12.2 52 11 55.8 9.8ZM30 9 30.9 11.9 34 13 30.9 14.1 30 17 29.1 14.1 26 13 29.1 11.9ZM57 33 57.8 35.6 60.5 36.5 57.8 37.4 57 40 56.2 37.4 53.5 36.5 56.2 35.6Z"/>`,
+    `<path d="M8 61C10 53 16 50 19 43.5 21.5 38 27 36 31.5 30.500L35.5 34C32 39.5 26.5 41 23.5 46.5 20 53 14.5 55 11.5 62Z"/>
+    <path d="M32 32C27.5 25 30 15 38 9M34 33.500C41.5 37 51 33 55.5 25M33 32C32 27 33 23 35.5 20" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M45.5 11 51.5 18.5 45 28.5 36.5 29.5 36.5 20Z"/>
+    <path d="M45.5 11 43 20.5 36.5 29.500M43 20.5 51.5 18.500M43 20.5 36.5 20" fill="none" stroke="#0b0f18" stroke-opacity="0.45" stroke-width="1.2"/>
+    <path d="M21 41C17.5 38 17 34 19 31" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
   ),
 };
 

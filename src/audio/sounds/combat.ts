@@ -19,14 +19,16 @@ export const COMBAT_SOUNDS = {
   swingGreatsword: {
     play: (s, { pitch, power }) => {
       const heavy = power > 0.5;
-      s.noise({ filter: "bandpass", from: (heavy ? 230 : 330) * pitch, to: (heavy ? 950 : 1250) * pitch, q: 1.1, seconds: heavy ? 0.36 : 0.26, gain: heavy ? 1 : 0.8, attack: heavy ? 0.11 : 0.08 });
-      s.tone({ from: 98 * pitch, to: 58, seconds: 0.22, gain: heavy ? 0.3 : 0.18, attack: 0.05 });
+      s.noise({ filter: "bandpass", from: (heavy ? 150 : 210) * pitch, to: (heavy ? 720 : 900) * pitch, q: 0.9, seconds: heavy ? 0.42 : 0.34, gain: heavy ? 1.1 : 0.95, attack: heavy ? 0.13 : 0.11 });
+      s.tone({ from: 82 * pitch, to: 44, seconds: 0.32, gain: heavy ? 0.42 : 0.3, attack: 0.07 });
     },
   },
   swingRapier: {
     play: (s, { pitch }) => {
       s.noise({ filter: "bandpass", from: 1300 * pitch, to: 3900 * pitch, q: 1.5, seconds: 0.14, gain: 0.63, attack: 0.04 });
       s.noise({ filter: "highpass", from: 5200, to: 7600, seconds: 0.1, gain: 0.11, attack: 0.04 });
+      // El aura vibra al cortar el aire.
+      s.tone({ type: "triangle", from: 196 * pitch, to: 123, seconds: 0.2, gain: 0.12, attack: 0.03 });
     },
   },
   thrustRapier: {
@@ -54,7 +56,8 @@ export const COMBAT_SOUNDS = {
   hitHeavy: {
     play: (s, { pitch, power }) => {
       s.noise({ filter: "lowpass", from: 2700, to: 150, seconds: 0.2 + 0.08 * power, gain: 0.91 });
-      s.tone({ from: 148 * pitch, to: 36, seconds: 0.3 + 0.12 * power, gain: 0.91 + 0.33 * power });
+      s.tone({ from: 132 * pitch, to: 31, seconds: 0.36 + 0.18 * power, gain: 1 + 0.35 * power });
+      s.debris({ count: 3 + Math.round(5 * power), seconds: 0.4, from: 1300, gain: 0.12 });
       s.noise({ filter: "bandpass", from: 2100 * pitch, to: 900, q: 1.4, seconds: 0.06, gain: 0.59 });
     },
   },

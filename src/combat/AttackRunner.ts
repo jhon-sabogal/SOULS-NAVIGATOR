@@ -8,7 +8,9 @@ export class AttackRunner {
   private definition: AttackDefinition | null = null;
   private elapsed = 0;
   private started = false;
-  private released = false;
+  /** Golpe en curso dentro de la fase activa; -1 antes del primero. */
+  private hitIndex = -1;
+  private startedHits = 0;
   private readonly hitTargets = new Set<object>();
 
   public get current(): AttackDefinition | null {
@@ -28,9 +30,9 @@ export class AttackRunner {
     return this.started;
   }
 
-  /** True solo en el fotograma en que pasa de la preparación al golpe. */
-  public get justReleased(): boolean {
-    return this.released;
+  /** Golpes que empiezan en este fotograma (más de uno si van muy seguidos o hay pocos FPS). */
+  public get newHits(): number {
+    return this.startedHits;
   }
 
   /** Avance de la fase actual, de 0 a 1. */
@@ -50,27 +52,32 @@ export class AttackRunner {
   }
 
   public start(attack: AttackDefinition): void {
+    this.cancel();
     this.definition = attack;
-    this.elapsed = 0;
     this.started = true;
-    this.released = false;
-    this.hitTargets.clear();
   }
 
   public update(dt: number): void {
     this.started = false;
-    this.released = false;
+    this.startedHits = 0;
     const attack = this.definition;
     if (!attack) return;
     const wasWindingUp = this.phase === "windup";
+    const activeEnd = attack.windupSeconds + attack.activeSeconds;
     this.elapsed += dt;
-    this.released = wasWindingUp && this.phase !== "windup";
-    if (this.elapsed >= attack.windupSeconds + attack.activeSeconds + attack.recoverySeconds) {
+    // A pocos FPS un golpe rápido podría saltarse entero: la fase activa dura al menos un fotograma.
+    if (wasWindingUp && this.elapsed >= activeEnd) {
+      this.elapsed = activeEnd - attack.activeSeconds * 0.01;
+    }
+    this.updateHits(attack);
+    if (this.elapsed >= activeEnd + attack.recoverySeconds) {
+      const { startedHits } = this;
       this.cancel();
+      this.startedHits = startedHits;
     }
   }
 
-  /** Registra el impacto; devuelve false si este ataque ya había alcanzado a ese objetivo. */
+  /** Registra el impacto; devuelve false si este golpe ya había alcanzado a ese objetivo. */
   public registerHit(target: object): boolean {
     if (this.hitTargets.has(target)) return false;
     this.hitTargets.add(target);
@@ -81,6 +88,21 @@ export class AttackRunner {
     this.definition = null;
     this.elapsed = 0;
     this.started = false;
-    this.released = false;
+    this.hitIndex = -1;
+    this.startedHits = 0;
+    this.hitTargets.clear();
+  }
+
+  private updateHits(attack: AttackDefinition): void {
+    if (this.phase === "windup") return;
+    const lastIndex = (attack.hitCount ?? 1) - 1;
+    const index =
+      this.phase === "active"
+        ? Math.min(lastIndex, Math.floor(this.phaseProgress * (lastIndex + 1)))
+        : lastIndex;
+    if (index <= this.hitIndex) return;
+    this.startedHits = index - this.hitIndex;
+    this.hitIndex = index;
+    this.hitTargets.clear();
   }
 }

@@ -9,8 +9,10 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import { AttackRunner } from "@/combat/AttackRunner";
+import { BurnStatus } from "@/combat/BurnStatus";
 import { FighterAnimator } from "@/combat/FighterAnimator";
 import { HealthSystem } from "@/combat/HealthSystem";
+import { createBlade } from "@/combat/WeaponModels";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
@@ -19,15 +21,19 @@ import { EnemyAI, type EnemyAttackPattern, type EnemyState } from "./EnemyAI";
 const PARRYABLE_GLOW = new Color3(0.75, 0.6, 0.15);
 const UNPARRYABLE_GLOW = new Color3(1, 0.05, 0.05);
 const VULNERABLE_GLOW = new Color3(0.1, 0.55, 0.8);
+const STUNNED_GLOW = new Color3(0.4, 0.3, 0.75);
+const BURNING_GLOW = new Color3(0.35, 0.12, 0.02);
 const HIT_GLOW = new Color3(0.8, 0.8, 0.8);
 
 /**
  * Enemigo de prueba: persigue al jugador, lo ataca con un patrón fijo y vuelve a su sitio si lo pierde.
- * El color avisa de su estado: dorado = admite parry, rojo = no lo admite, azul = vulnerable.
+ * El color avisa de su estado: dorado = admite parry, rojo = no lo admite, azul = vulnerable,
+ * violeta = aturdido.
  */
 export class Enemy {
   public readonly health = new HealthSystem(GameConfig.enemy.maxHealth);
   public readonly attack = new AttackRunner();
+  public readonly burn = new BurnStatus();
   /** Colisionador invisible y objetivo del lock-on; el modelo cuelga de él. */
   public readonly body: Mesh;
   /** Posición de los pies. */
@@ -39,6 +45,7 @@ export class Enemy {
   private readonly animator: FighterAnimator;
   private readonly material: StandardMaterial;
   private vulnerableTime = 0;
+  private stunTime = 0;
   private hitFlashTime = 0;
   private deathTime = 0;
   private stuckTime = 0;
@@ -68,13 +75,15 @@ export class Enemy {
 
     this.model = new TransformNode(`${id}Model`, scene);
     this.model.parent = this.body;
-    this.animator = new FighterAnimator(id, scene, shadowGenerator, this.model, {
+    this.animator = new FighterAnimator(id, scene, this.model, {
       feetY: -height / 2,
       bodyHeight: height,
       bodyRadius: radius,
       weaponHeight: height / 2 + 0.15,
-      weaponLength: 1.6,
-      weaponColor: new Color3(0.5, 0.48, 0.5),
+    });
+    createBlade(id, scene, shadowGenerator, this.animator.weaponMount, {
+      length: 1.6,
+      color: new Color3(0.5, 0.48, 0.5),
     });
 
     const torso = MeshBuilder.CreateCapsule(
@@ -108,9 +117,14 @@ export class Enemy {
     return this.vulnerableTime > 0;
   }
 
+  /** No puede actuar, por un parry o por un aturdimiento. */
+  private get isIncapacitated(): boolean {
+    return this.isVulnerable || this.stunTime > 0;
+  }
+
   public get state(): EnemyState {
     if (this.health.isDead) return "dead";
-    if (this.isVulnerable) return "staggered";
+    if (this.isIncapacitated) return "staggered";
     switch (this.attack.phase) {
       case "windup":
         return "windup";
@@ -136,10 +150,11 @@ export class Enemy {
       return;
     }
     this.vulnerableTime = Math.max(0, this.vulnerableTime - dt);
+    this.stunTime = Math.max(0, this.stunTime - dt);
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
     this.attack.update(dt);
 
-    if (!this.isVulnerable && !this.attack.current) this.decide(dt, playerPosition);
+    if (!this.isIncapacitated && !this.attack.current) this.decide(dt, playerPosition);
 
     switch (this.state) {
       case "chase":
@@ -182,11 +197,21 @@ export class Enemy {
     this.vulnerableTime = GameConfig.combat.vulnerableSeconds;
   }
 
+  /** Aturdimiento sin daño crítico. No interrumpe los ataques que tampoco admiten parry. */
+  public stun(seconds: number): void {
+    if (this.attack.current?.isParryable === false && this.attack.phase !== "recovery") return;
+    this.attack.cancel();
+    this.ai.cancelCombo();
+    this.stunTime = Math.max(this.stunTime, seconds);
+  }
+
   public onHit(): void {
+    this.ai.provoke();
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
     this.animator.playFlinch();
     if (this.health.isDead) {
       this.attack.cancel();
+      this.burn.clear();
       this.material.emissiveColor.set(0, 0, 0);
       this.body.checkCollisions = false;
       this.deathTime = 0;
@@ -198,7 +223,9 @@ export class Enemy {
     this.health.reset();
     this.attack.cancel();
     this.ai.reset();
+    this.burn.clear();
     this.vulnerableTime = 0;
+    this.stunTime = 0;
     this.hitFlashTime = 0;
     this.placeAtHome();
   }
@@ -207,7 +234,7 @@ export class Enemy {
     this.animator.update(dt, {
       attack: this.attack,
       parryPhase: null,
-      isStaggered: this.isVulnerable || this.health.isDead,
+      isStaggered: this.isIncapacitated || this.health.isDead,
       dodge: null,
     });
   }
@@ -217,7 +244,10 @@ export class Enemy {
     const homeDistance = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z);
 
     // Si el jugador escapa, el combate empieza de cero.
-    if (this.ai.updateMode(playerDistance, homeDistance)) this.health.reset();
+    if (this.ai.updateMode(playerDistance, homeDistance)) {
+      this.health.reset();
+      this.burn.clear();
+    }
 
     if (this.ai.mode === "chase" && playerDistance !== null) {
       const attack = this.ai.chooseAttack(dt, playerDistance);
@@ -325,9 +355,13 @@ export class Enemy {
       glow.copyFrom(HIT_GLOW);
     } else if (this.isVulnerable) {
       glow.copyFrom(VULNERABLE_GLOW);
+    } else if (this.stunTime > 0) {
+      glow.copyFrom(STUNNED_GLOW);
     } else if (attack && this.attack.phase !== "recovery") {
       const intensity = this.attack.phase === "windup" ? this.attack.phaseProgress : 1;
       (attack.isParryable ? PARRYABLE_GLOW : UNPARRYABLE_GLOW).scaleToRef(intensity, glow);
+    } else if (this.burn.isActive) {
+      glow.copyFrom(BURNING_GLOW);
     } else {
       glow.set(0, 0, 0);
     }

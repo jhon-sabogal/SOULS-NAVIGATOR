@@ -1,7 +1,16 @@
 import { GameConfig } from "@/core/GameConfig";
 import { GamepadInput, type GameAction } from "./GamepadInput";
 
-const ACTION_KEYS: Partial<Record<GameAction, string>> = { parry: "KeyQ", dodge: "Space" };
+const ACTION_KEYS: Partial<Record<GameAction, string>> = {
+  parry: "KeyQ",
+  dodge: "Space",
+  ultimate: "KeyR",
+  electricity: "KeyF",
+  heal: "KeyE",
+  greatsword: "Digit1",
+  rapier: "Digit2",
+  wand: "Digit3",
+};
 
 /** 0 izquierdo, 1 central, 2 derecho. */
 const ACTION_MOUSE_BUTTONS: Partial<Record<GameAction, number>> = {

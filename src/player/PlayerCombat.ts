@@ -3,14 +3,21 @@ import { AttackRunner } from "@/combat/AttackRunner";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import { DodgeSystem } from "@/combat/DodgeSystem";
 import { ParrySystem } from "@/combat/ParrySystem";
+import { UltimateSystem } from "@/combat/UltimateSystem";
 import { GameConfig } from "@/core/GameConfig";
+import { SpellSystem } from "@/magic/SpellSystem";
 import type { PlayerStats } from "./PlayerStats";
 import { PlayerWeapons } from "./PlayerWeapons";
 
-export type CombatAction = "light" | "heavy" | "parry" | "dodge";
+type AttackAction = "light" | "heavy" | "ultimate" | "electricity" | "heal";
+
+export type CombatAction = AttackAction | "parry" | "dodge";
+
+/** Por qué no se pudo hacer lo pedido. */
+export type ActionRefusal = "needsWand" | "cooldown" | "fullHealth" | "ultimateNotReady";
 
 /**
- * Acciones de combate del jugador: ataque normal, ataque fuerte, parry y esquiva.
+ * Acciones de combate del jugador: ataques, hechizos, definitiva, parry, esquiva y cambio de arma.
  * Una acción pedida mientras se está ocupado se recuerda un instante y sale en cuanto se puede.
  */
 export class PlayerCombat {
@@ -18,8 +25,14 @@ export class PlayerCombat {
   public readonly parry = new ParrySystem();
   public readonly dodge = new DodgeSystem();
   public readonly weapons = new PlayerWeapons();
+  public readonly spells = new SpellSystem();
+  public readonly ultimate = new UltimateSystem();
   private staggerTime = 0;
   private buffered: { action: CombatAction; timeLeft: number } | null = null;
+  private refusal: ActionRefusal | null = null;
+  private comboIndex = 0;
+  /** Tiempo que queda para continuar el combo tras terminar un ataque. */
+  private comboTime = 0;
 
   constructor(private readonly stats: PlayerStats) {}
 
@@ -34,6 +47,23 @@ export class PlayerCombat {
       this.parry.isBusy ||
       this.dodge.kind !== null
     );
+  }
+
+  /** Acción rechazada en este fotograma, para avisar al jugador. */
+  public get lastRefusal(): ActionRefusal | null {
+    return this.refusal;
+  }
+
+  /** Los golpes no alcanzan al jugador: al esquivar y hasta que termina de golpear la definitiva. */
+  public get isInvulnerable(): boolean {
+    if (this.dodge.isInvulnerable) return true;
+    return this.attack.current?.kind === "ultimate" && this.attack.phase !== "recovery";
+  }
+
+  /** Prepara un hechizo que hay que apuntar. */
+  public get isAiming(): boolean {
+    const spell = this.attack.current?.spell;
+    return spell !== undefined && spell !== "heal" && this.attack.phase === "windup";
   }
 
   /** Puede empezar otra acción: libre, o en el tramo final de un ataque o de una esquiva. */
@@ -56,12 +86,12 @@ export class PlayerCombat {
     return new Vector3(Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
   }
 
-  /** Cuánto se puede mover el jugador según lo que esté haciendo. */
+  /** Cuánto se puede mover el jugador según el arma y lo que esté haciendo. */
   public get speedMultiplier(): number {
-    const cfg = GameConfig.combat;
     if (this.stats.health.isDead || this.isStaggered) return 0;
-    if (this.attack.current) return cfg.attackMoveMultiplier;
-    return this.parry.isBusy ? cfg.parryMoveMultiplier : 1;
+    const { moveSpeedMultiplier, attackMoveMultiplier } = this.weapons.active.stats;
+    if (this.attack.current) return moveSpeedMultiplier * attackMoveMultiplier;
+    return moveSpeedMultiplier * (this.parry.isBusy ? GameConfig.combat.parryMoveMultiplier : 1);
   }
 
   /** Durante la preparación aún se puede corregir la dirección del golpe; después no. */
@@ -77,60 +107,120 @@ export class PlayerCombat {
 
   /** `direction` y `facing` son el movimiento pedido y la orientación actuales, para la esquiva. */
   public update(dt: number, direction: Vector3, facing: number): void {
-    if (this.stats.health.isDead) return;
+    this.refusal = null;
+    if (this.stats.health.isDead) {
+      this.weapons.update(false);
+      return;
+    }
     this.staggerTime = Math.max(0, this.staggerTime - dt);
     this.attack.update(dt);
     this.parry.update(dt);
     this.dodge.update(dt);
+    this.spells.update(dt);
     this.stats.stamina.update(dt);
+    this.updateCombo(dt);
 
+    this.weapons.update(this.canAct);
+    if (this.weapons.justSwitched) {
+      // Corta la recuperación del arma anterior, para que el cambio se note al instante.
+      this.attack.cancel();
+      this.comboIndex = 0;
+    }
+    this.updateBuffer(dt, direction, facing);
+  }
+
+  /** Un golpe recibido interrumpe lo que se estuviera haciendo. */
+  public stagger(): void {
+    this.interrupt();
+    this.staggerTime = GameConfig.combat.playerStaggerSeconds;
+  }
+
+  /** Vuelve al estado inicial tras morir; se conserva el arma elegida. */
+  public reset(): void {
+    this.interrupt();
+    this.spells.reset();
+    this.ultimate.reset();
+  }
+
+  private interrupt(): void {
+    this.attack.cancel();
+    this.parry.cancel();
+    this.dodge.cancel();
+    this.weapons.cancelPending();
+    this.buffered = null;
+    this.staggerTime = 0;
+    this.comboIndex = 0;
+  }
+
+  private updateCombo(dt: number): void {
+    if (this.attack.current) {
+      this.comboTime = GameConfig.combat.comboResetSeconds;
+      return;
+    }
+    this.comboTime -= dt;
+    if (this.comboTime <= 0) this.comboIndex = 0;
+  }
+
+  private updateBuffer(dt: number, direction: Vector3, facing: number): void {
     if (!this.buffered) return;
-    if (this.canAct) {
-      this.perform(this.buffered.action, direction, facing);
+    const { action, timeLeft } = this.buffered;
+    // Si al hechizo le falta menos de lo que se recuerda la pulsación, se espera a que esté listo.
+    const spell = this.getAttack(action)?.spell;
+    const cooldown = spell && action !== "ultimate" ? this.spells.getCooldown(spell) : 0;
+    if (this.canAct && (cooldown <= 0 || cooldown > timeLeft)) {
       this.buffered = null;
+      this.perform(action, direction, facing);
       return;
     }
     this.buffered.timeLeft -= dt;
     if (this.buffered.timeLeft <= 0) this.buffered = null;
   }
 
-  /** Un golpe recibido interrumpe lo que se estuviera haciendo. */
-  public stagger(): void {
-    this.reset();
-    this.staggerTime = GameConfig.combat.playerStaggerSeconds;
-  }
-
-  public reset(): void {
-    this.attack.cancel();
-    this.parry.cancel();
-    this.dodge.cancel();
-    this.buffered = null;
-    this.staggerTime = 0;
-  }
-
   private perform(action: CombatAction, direction: Vector3, facing: number): void {
-    const attack =
-      action === "light" || action === "heavy" ? this.weapons.active.attacks?.[action] : undefined;
-    const cost = this.getStaminaCost(action, attack);
-    if (cost === null || !this.stats.stamina.trySpend(cost)) return;
+    const { stamina } = this.stats;
+    if (action === "parry" || action === "dodge") {
+      const cost =
+        action === "parry" ? GameConfig.combat.parryStaminaCost : GameConfig.dodge.staminaCost;
+      if (!stamina.trySpend(cost)) return;
+      this.cancelPrevious();
+      if (action === "parry") this.parry.start();
+      else this.dodge.start(direction, facing);
+      return;
+    }
 
-    // Puede venir encadenada: se corta lo que quedara de la acción anterior.
-    this.attack.cancel();
-    this.dodge.cancel();
-    if (attack) this.attack.start(attack);
-    else if (action === "parry") this.parry.start();
-    else this.dodge.start(direction, facing);
+    const attack = this.getAttack(action);
+    this.refusal = this.getRefusal(action, attack);
+    if (!attack || this.refusal) return;
+    // La definitiva se paga con su barra, así que también sale estando agotado.
+    if (!(action === "ultimate" ? this.ultimate.trySpend() : stamina.trySpend(attack.staminaCost))) {
+      return;
+    }
+    this.cancelPrevious();
+    this.attack.start(attack);
+    this.comboIndex =
+      action === "light" ? (this.comboIndex + 1) % this.weapons.active.attacks.light.length : 0;
   }
 
-  /** null si la acción no está disponible con el arma actual. */
-  private getStaminaCost(action: CombatAction, attack?: AttackDefinition): number | null {
-    switch (action) {
-      case "parry":
-        return GameConfig.combat.parryStaminaCost;
-      case "dodge":
-        return GameConfig.dodge.staminaCost;
-      default:
-        return attack?.staminaCost ?? null;
-    }
+  /** La acción puede venir encadenada: se corta lo que quedara de la anterior. */
+  private cancelPrevious(): void {
+    this.attack.cancel();
+    this.dodge.cancel();
+  }
+
+  private getAttack(action: CombatAction): AttackDefinition | undefined {
+    if (action === "parry" || action === "dodge") return undefined;
+    const { attacks } = this.weapons.active;
+    return action === "light" ? attacks.light[this.comboIndex] : attacks[action];
+  }
+
+  private getRefusal(
+    action: AttackAction,
+    attack: AttackDefinition | undefined,
+  ): ActionRefusal | null {
+    if (!attack) return "needsWand";
+    if (action === "ultimate") return this.ultimate.isReady ? null : "ultimateNotReady";
+    if (attack.spell && this.spells.getCooldown(attack.spell) > 0) return "cooldown";
+    const { health } = this.stats;
+    return attack.spell === "heal" && health.current >= health.max ? "fullHealth" : null;
   }
 }

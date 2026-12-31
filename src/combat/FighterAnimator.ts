@@ -1,14 +1,7 @@
-import {
-  Color3,
-  MeshBuilder,
-  Scalar,
-  Scene,
-  ShadowGenerator,
-  StandardMaterial,
-  TransformNode,
-} from "@babylonjs/core";
+import { Scalar, Scene, TransformNode } from "@babylonjs/core";
 import { damp } from "@/core/MathUtils";
 import type { AttackRunner } from "./AttackRunner";
+import type { AttackAnimation, AttackDefinition } from "./AttackTypes";
 import type { DodgeSystem } from "./DodgeSystem";
 import type { ParryPhase } from "./ParrySystem";
 
@@ -22,13 +15,22 @@ interface Pose {
   lean: number;
   /** Cuerpo: positivo gira el torso a la derecha. */
   twist: number;
+  /** Arma: metros que se adelanta (o se retrasa, si es negativo). */
+  reach: number;
 }
 
-const pose = (weaponPitch: number, weaponYaw: number, lean: number, twist: number): Pose => ({
+const pose = (
+  weaponPitch: number,
+  weaponYaw: number,
+  lean: number,
+  twist: number,
+  reach = 0,
+): Pose => ({
   weaponPitch,
   weaponYaw,
   lean,
   twist,
+  reach,
 });
 
 const REST = pose(0.9, 0.7, 0, 0);
@@ -37,8 +39,12 @@ const PARRY_DEFLECT = pose(-0.9, 1.1, 0.12, -0.4);
 const PARRY_MISSED = pose(1.1, -0.5, 0.16, 0.15);
 const STAGGER = pose(1.1, 1.3, -0.35, 0.35);
 const BACKSTEP = pose(0.7, 0.4, 0.22, 0);
-const HORIZONTAL_SWING = { from: pose(0, 1.45, -0.06, 0.5), to: pose(0.15, -0.95, 0.16, -0.45) };
-const OVERHEAD_SWING = { from: pose(-2.2, 0, -0.22, 0), to: pose(0.6, 0, 0.34, 0) };
+const SWINGS: Record<AttackAnimation, { from: Pose; to: Pose }> = {
+  slash: { from: pose(0, 1.45, -0.06, 0.5), to: pose(0.15, -0.95, 0.16, -0.45) },
+  overhead: { from: pose(-2.2, 0, -0.22, 0), to: pose(0.6, 0, 0.34, 0) },
+  thrust: { from: pose(0, 0.15, -0.08, 0.55, -0.55), to: pose(0, 0.1, 0.26, -0.3, 0.6) },
+  cast: { from: pose(-1.5, 0.3, -0.12, 0.2), to: pose(-0.05, 0, 0.14, -0.1, 0.25) },
+};
 
 const DEFLECT_SECONDS = 0.22;
 const FLINCH_LEAN = 0.22;
@@ -60,7 +66,8 @@ export interface FighterAnimationState {
 export class FighterAnimator {
   /** Nodo con origen en los pies del que cuelgan las mallas del cuerpo. */
   public readonly root: TransformNode;
-  private readonly weaponPivot: TransformNode;
+  /** Nodo del que cuelga el modelo del arma, con el filo hacia +Z. */
+  public readonly weaponMount: TransformNode;
   private readonly current: Pose = { ...REST };
   private deflectTime = 0;
   private flinch = 0;
@@ -68,38 +75,21 @@ export class FighterAnimator {
   constructor(
     name: string,
     scene: Scene,
-    shadowGenerator: ShadowGenerator,
     parent: TransformNode,
     private readonly options: {
       feetY: number;
       bodyHeight: number;
       bodyRadius: number;
       weaponHeight: number;
-      weaponLength: number;
-      weaponColor: Color3;
     },
   ) {
     this.root = new TransformNode(`${name}Pose`, scene);
     this.root.parent = parent;
     this.root.position.y = options.feetY;
 
-    this.weaponPivot = new TransformNode(`${name}WeaponPivot`, scene);
-    this.weaponPivot.parent = this.root;
-    this.weaponPivot.position.y = options.weaponHeight;
-
-    const material = new StandardMaterial(`${name}WeaponMat`, scene);
-    material.diffuseColor = options.weaponColor;
-
-    const blade = MeshBuilder.CreateBox(
-      `${name}Blade`,
-      { width: 0.14, height: 0.05, depth: options.weaponLength },
-      scene,
-    );
-    blade.position.z = 0.5 + options.weaponLength / 2;
-    blade.parent = this.weaponPivot;
-    blade.material = material;
-    blade.isPickable = false;
-    shadowGenerator.addShadowCaster(blade, false);
+    this.weaponMount = new TransformNode(`${name}WeaponPivot`, scene);
+    this.weaponMount.parent = this.root;
+    this.weaponMount.position.y = options.weaponHeight;
 
     this.applyPose();
   }
@@ -141,7 +131,7 @@ export class FighterAnimator {
   private animateAttack(dt: number, attack: AttackRunner): void {
     const definition = attack.current;
     if (!definition) return;
-    const swing = definition.kind === "light" ? HORIZONTAL_SWING : OVERHEAD_SWING;
+    const swing = SWINGS[this.getAnimation(definition)];
     const t = attack.phaseProgress;
     switch (attack.phase) {
       case "windup":
@@ -149,12 +139,26 @@ export class FighterAnimator {
         this.approach(swing.from, damp(5 / definition.windupSeconds, dt));
         break;
       case "active":
-        // Acelera al salir y frena al final, para que el tajo tenga peso.
-        this.blend(swing.from, swing.to, Math.min(1, t * t * (3 - 2 * t)));
+        this.animateSwing(swing, t, definition.hitCount ?? 1);
         break;
       default:
         this.blend(swing.to, REST, t * t);
     }
+  }
+
+  private animateSwing(swing: { from: Pose; to: Pose }, progress: number, hitCount: number): void {
+    if (hitCount === 1) {
+      // Acelera al salir y frena al final, para que el tajo tenga peso.
+      this.blend(swing.from, swing.to, Math.min(1, progress * progress * (3 - 2 * progress)));
+      return;
+    }
+    // Ráfaga: va y vuelve en cada golpe.
+    const hitProgress = (progress * hitCount) % 1;
+    this.blend(swing.from, swing.to, Math.sin(hitProgress * Math.PI));
+  }
+
+  private getAnimation({ animation, kind }: AttackDefinition): AttackAnimation {
+    return animation ?? (kind === "light" ? "slash" : "overhead");
   }
 
   private approach(target: Pose, t: number): void {
@@ -166,11 +170,13 @@ export class FighterAnimator {
     this.current.weaponYaw = Scalar.Lerp(from.weaponYaw, to.weaponYaw, t);
     this.current.lean = Scalar.Lerp(from.lean, to.lean, t);
     this.current.twist = Scalar.Lerp(from.twist, to.twist, t);
+    this.current.reach = Scalar.Lerp(from.reach, to.reach, t);
   }
 
   private applyPose(): void {
-    const { weaponPitch, weaponYaw, lean, twist } = this.current;
-    this.weaponPivot.rotation.set(weaponPitch, weaponYaw, 0);
+    const { weaponPitch, weaponYaw, lean, twist, reach } = this.current;
+    this.weaponMount.rotation.set(weaponPitch, weaponYaw, 0);
+    this.weaponMount.position.z = reach;
     this.root.rotation.set(lean - this.flinch, twist, 0);
     this.root.position.set(0, this.options.feetY, 0);
     this.root.scaling.y = 1;

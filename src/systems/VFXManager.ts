@@ -10,8 +10,19 @@ import {
   StandardMaterial,
   Vector3,
 } from "@babylonjs/core";
+import { LightningBolt } from "./LightningBolt";
 
-export type ImpactKind = "hit" | "critical" | "parry" | "hurt";
+export type ImpactKind =
+  | "hit"
+  | "critical"
+  | "parry"
+  | "hurt"
+  | "arcane"
+  | "fire"
+  | "burn"
+  | "lightning"
+  | "heal"
+  | "ultimate";
 
 interface ImpactStyle {
   sparks: number;
@@ -27,6 +38,12 @@ const STYLES: Record<ImpactKind, ImpactStyle> = {
   critical: { sparks: 55, speed: 8, size: 0.1, color: new Color4(1, 0.8, 0.35, 1), flashSize: 1.6, ringSize: 2.2 },
   parry: { sparks: 90, speed: 10, size: 0.09, color: new Color4(0.65, 0.88, 1, 1), flashSize: 2.2, ringSize: 3.4 },
   hurt: { sparks: 26, speed: 4, size: 0.09, color: new Color4(1, 0.15, 0.1, 1), flashSize: 0.9, ringSize: 0 },
+  arcane: { sparks: 26, speed: 5, size: 0.08, color: new Color4(0.5, 0.65, 1, 1), flashSize: 1, ringSize: 0 },
+  fire: { sparks: 110, speed: 9, size: 0.16, color: new Color4(1, 0.42, 0.08, 1), flashSize: 3.6, ringSize: 4.4 },
+  burn: { sparks: 12, speed: 3, size: 0.09, color: new Color4(1, 0.42, 0.08, 1), flashSize: 0, ringSize: 0 },
+  lightning: { sparks: 45, speed: 8, size: 0.07, color: new Color4(0.75, 0.7, 1, 1), flashSize: 1.6, ringSize: 0 },
+  heal: { sparks: 45, speed: 4, size: 0.09, color: new Color4(0.45, 1, 0.55, 1), flashSize: 2, ringSize: 2.6 },
+  ultimate: { sparks: 140, speed: 13, size: 0.13, color: new Color4(1, 0.82, 0.35, 1), flashSize: 4, ringSize: 10 },
 };
 
 const FLASH_SECONDS = 0.12;
@@ -49,6 +66,7 @@ export class VFXManager {
   private readonly sparks: Record<ImpactKind, ParticleSystem>;
   private readonly flash: Burst;
   private readonly ring: Burst;
+  private readonly bolt: LightningBolt;
 
   constructor(private readonly scene: Scene) {
     const dot = this.createRadialTexture("vfxDotTexture", [
@@ -68,16 +86,24 @@ export class VFXManager {
       critical: this.createSparks("critical", dot),
       parry: this.createSparks("parry", dot),
       hurt: this.createSparks("hurt", dot),
+      arcane: this.createSparks("arcane", dot),
+      fire: this.createSparks("fire", dot),
+      burn: this.createSparks("burn", dot),
+      lightning: this.createSparks("lightning", dot),
+      heal: this.createSparks("heal", dot),
+      ultimate: this.createSparks("ultimate", dot),
     };
+    this.bolt = new LightningBolt(scene);
     this.flash = this.createBurst("vfxFlash", dot, FLASH_SECONDS);
     this.ring = this.createBurst("vfxRing", ring, RING_SECONDS);
   }
 
   /** Compila los shaders por adelantado; si no, el primer impacto saldría sin destello. */
   public async prepare(): Promise<void> {
-    await Promise.all(
-      [this.flash, this.ring].map(({ mesh, material }) => material.forceCompilationAsync(mesh)),
-    );
+    await Promise.all([
+      ...[this.flash, this.ring].map(({ mesh, material }) => material.forceCompilationAsync(mesh)),
+      this.bolt.prepare(),
+    ]);
   }
 
   public playImpact(kind: ImpactKind, position: Vector3): void {
@@ -86,17 +112,24 @@ export class VFXManager {
     (system.emitter as Vector3).copyFrom(position);
     system.manualEmitCount = style.sparks;
 
-    this.startBurst(this.flash, position, style.flashSize, style.color);
+    if (style.flashSize > 0) this.startBurst(this.flash, position, style.flashSize, style.color);
     if (style.ringSize > 0) this.startBurst(this.ring, position, style.ringSize, style.color);
+  }
+
+  public playLightning(from: Vector3, to: Vector3): void {
+    this.bolt.play(from, to);
+    this.playImpact("lightning", to);
   }
 
   /** Usa tiempo real: los efectos siguen vivos durante la ralentización. */
   public update(rawDelta: number): void {
     this.updateBurst(this.flash, rawDelta);
     this.updateBurst(this.ring, rawDelta);
+    this.bolt.update(rawDelta);
   }
 
   public dispose(): void {
+    this.bolt.dispose();
     for (const system of Object.values(this.sparks)) system.dispose(false);
     for (const burst of [this.flash, this.ring]) burst.mesh.dispose(false, true);
   }

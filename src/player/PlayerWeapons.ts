@@ -4,6 +4,8 @@ import { Rapier } from "@/weapons/Rapier";
 import { Wand } from "@/weapons/Wand";
 import type { Weapon } from "@/weapons/Weapon";
 
+export const WEAPON_ORDER: readonly WeaponType[] = ["greatsword", "rapier", "wand"];
+
 export class PlayerWeapons {
   private readonly weapons: Record<WeaponType, Weapon> = {
     greatsword: new Greatsword(),
@@ -11,13 +13,40 @@ export class PlayerWeapons {
     wand: new Wand(),
   };
   private activeType: WeaponType = "greatsword";
+  private pendingType: WeaponType | null = null;
+  private switched = false;
 
   public get active(): Weapon {
     return this.weapons[this.activeType];
   }
 
-  // Etapa 6: conectar a las teclas 1/2/3 cuando las tres armas tengan ataques.
-  public switchWeapon(weapon: WeaponType): void {
-    this.activeType = weapon;
+  /** True solo en el fotograma en que cambia el arma. */
+  public get justSwitched(): boolean {
+    return this.switched;
+  }
+
+  /** Pide un cambio, que se aplica en cuanto termine la acción en curso. */
+  public request(weapon: WeaponType): void {
+    this.pendingType = weapon;
+  }
+
+  /** Pide la siguiente arma (1) o la anterior (-1). */
+  public requestNext(step: 1 | -1): void {
+    const from = WEAPON_ORDER.indexOf(this.pendingType ?? this.activeType);
+    this.request(WEAPON_ORDER[(from + step + WEAPON_ORDER.length) % WEAPON_ORDER.length]);
+  }
+
+  /** Aplica el cambio pendiente si se puede actuar. */
+  public update(canSwitch: boolean): void {
+    this.switched = false;
+    if (!this.pendingType || !canSwitch) return;
+    this.switched = this.pendingType !== this.activeType;
+    this.activeType = this.pendingType;
+    this.pendingType = null;
+  }
+
+  public cancelPending(): void {
+    this.pendingType = null;
+    this.switched = false;
   }
 }

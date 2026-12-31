@@ -1,9 +1,72 @@
-import type { Weapon } from "./Weapon";
+import type { AttackDefinition } from "@/combat/AttackTypes";
+import type { Weapon, WeaponAttacks, WeaponStats } from "./Weapon";
 
+const THRUST: AttackDefinition = {
+  id: "rapier_thrust",
+  kind: "light",
+  damage: 9,
+  staminaCost: 9,
+  windupSeconds: 0.13,
+  activeSeconds: 0.09,
+  recoverySeconds: 0.24,
+  range: 2.4,
+  arcDegrees: 40,
+  lungeDistance: 0.3,
+  animation: "thrust",
+  isParryable: true,
+};
+
+/** Estocadas rápidas en combo, con poco daño por golpe y poco consumo de stamina. */
 export class Rapier implements Weapon {
   public readonly type = "rapier" as const;
   public readonly name = "Florete";
-  public readonly parryDamageLeakRatio = 0;
-  // Etapa 6: estocadas rápidas, combos y menor consumo de stamina.
-  public readonly attacks = null;
+  public readonly ultimateName = "Danza de estocadas";
+
+  public readonly stats: WeaponStats = {
+    moveSpeedMultiplier: 1.08,
+    attackMoveMultiplier: 0.3,
+    parryDamageLeakRatio: 0,
+  };
+
+  public readonly attacks: WeaponAttacks = {
+    light: [
+      THRUST,
+      { ...THRUST, id: "rapier_cut", arcDegrees: 100, animation: "slash" },
+      {
+        ...THRUST,
+        id: "rapier_finisher",
+        damage: 15,
+        staminaCost: 13,
+        windupSeconds: 0.2,
+        recoverySeconds: 0.42,
+        lungeDistance: 0.8,
+      },
+    ],
+    /** Fondo largo: sirve para entrar desde fuera del alcance enemigo. */
+    heavy: {
+      ...THRUST,
+      id: "rapier_lunge",
+      kind: "heavy",
+      damage: 24,
+      staminaCost: 22,
+      windupSeconds: 0.34,
+      activeSeconds: 0.16,
+      recoverySeconds: 0.46,
+      lungeDistance: 2.4,
+    },
+    ultimate: {
+      ...THRUST,
+      id: "rapier_ultimate",
+      kind: "ultimate",
+      damage: 12,
+      staminaCost: 0,
+      windupSeconds: 0.4,
+      activeSeconds: 1.05,
+      recoverySeconds: 0.5,
+      range: 3,
+      arcDegrees: 90,
+      lungeDistance: 1.6,
+      hitCount: 7,
+    },
+  };
 }

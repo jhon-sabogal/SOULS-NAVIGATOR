@@ -1,6 +1,19 @@
 import { GameConfig } from "@/core/GameConfig";
 
-export type GameAction = "lightAttack" | "heavyAttack" | "parry" | "lockOn" | "dodge";
+export type GameAction =
+  | "lightAttack"
+  | "heavyAttack"
+  | "parry"
+  | "dodge"
+  | "lockOn"
+  | "ultimate"
+  | "electricity"
+  | "heal"
+  | "greatsword"
+  | "rapier"
+  | "wand"
+  | "nextWeapon"
+  | "previousWeapon";
 
 /** Índices del mapeo estándar de la Gamepad API (nombres de Xbox / PlayStation). */
 const BUTTON = {
@@ -9,11 +22,16 @@ const BUTTON = {
 } as const;
 
 /** Distribución de Dark Souls 2. */
-const ACTION_BUTTONS: Record<Exclude<GameAction, "dodge">, number> = {
+const ACTION_BUTTONS: Partial<Record<GameAction, number>> = {
   lightAttack: 5, // RB / R1
   heavyAttack: 7, // RT / R2
   parry: 6, // LT / L2
   lockOn: 11, // pulsar el stick derecho / R3
+  heal: 2, // X / Cuadrado
+  ultimate: 3, // Y / Triángulo
+  electricity: 4, // LB / L1
+  previousWeapon: 14, // cruceta izquierda
+  nextWeapon: 15, // cruceta derecha
 };
 
 interface Stick {
@@ -81,7 +99,9 @@ export class GamepadInput {
   }
 
   public wasActionPressed(action: GameAction): boolean {
-    return action === "dodge" ? this.dodgeTapped : this.pressed.has(ACTION_BUTTONS[action]);
+    if (action === "dodge") return this.dodgeTapped;
+    const button = ACTION_BUTTONS[action];
+    return button !== undefined && this.pressed.has(button);
   }
 
   /** Stick izquierdo: x = derecha, y = adelante. */

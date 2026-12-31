@@ -1,11 +1,16 @@
 import { Engine, Vector3 } from "@babylonjs/core";
 import { CameraController } from "@/camera/CameraController";
 import { LockOnSystem } from "@/camera/LockOnSystem";
-import { CombatSystem, type CombatEvent } from "@/combat/CombatSystem";
+import type { CombatEvent } from "@/combat/CombatEvents";
+import { CombatSystem } from "@/combat/CombatSystem";
 import { Enemy } from "@/enemies/Enemy";
 import { TRAINING_ENEMY_PATTERN } from "@/enemies/TrainingEnemyAttacks";
+import type { GameAction } from "@/input/GamepadInput";
 import { InputManager } from "@/input/InputManager";
+import { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { Player } from "@/player/Player";
+import type { CombatAction } from "@/player/PlayerCombat";
+import { WEAPON_ORDER } from "@/player/PlayerWeapons";
 import { AudioManager } from "@/systems/AudioManager";
 import { CombatFeedback } from "@/systems/CombatFeedback";
 import { VFXManager } from "@/systems/VFXManager";
@@ -13,6 +18,16 @@ import { HUD } from "@/ui/HUD";
 import { GameConfig } from "./GameConfig";
 import { SceneManager } from "./SceneManager";
 import { TimeController } from "./TimeController";
+
+const COMBAT_ACTIONS: readonly [GameAction, CombatAction][] = [
+  ["lightAttack", "light"],
+  ["heavyAttack", "heavy"],
+  ["electricity", "electricity"],
+  ["heal", "heal"],
+  ["ultimate", "ultimate"],
+  ["parry", "parry"],
+  ["dodge", "dodge"],
+];
 
 /**
  * Orquestador principal del ciclo de juego y configuración del motor 3D.
@@ -25,6 +40,7 @@ export class Game {
   private readonly cameraController: CameraController;
   private readonly lockOn: LockOnSystem;
   private readonly enemy: Enemy;
+  private readonly projectiles: ProjectileSystem;
   private readonly combat: CombatSystem;
   private readonly hud = new HUD();
   private readonly audio = new AudioManager();
@@ -59,7 +75,14 @@ export class Game {
       this.timeController,
       this.hud,
     );
-    this.combat = new CombatSystem(this.player, [this.enemy], this.handleCombatEvent);
+    const enemies = [this.enemy];
+    this.projectiles = new ProjectileSystem(scene, arena.obstacles, enemies);
+    this.combat = new CombatSystem(
+      this.player,
+      enemies,
+      this.projectiles,
+      this.handleCombatEvent,
+    );
 
     this.onResize = () => this.engine.resize();
     window.addEventListener("resize", this.onResize);
@@ -97,6 +120,7 @@ export class Game {
       this.sceneManager.scene.whenReadyAsync(),
       this.vfx.prepare(),
       this.lockOn.prepare(),
+      this.projectiles.prepare(),
     ]);
     // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
     const timeout = new Promise((resolve) => {
@@ -118,7 +142,7 @@ export class Game {
   /** `dt` respeta el hitstop; `rawDelta` es tiempo real, para que la cámara nunca se congele. */
   private update(dt: number, rawDelta: number): void {
     const { input, player, enemy, cameraController, lockOn } = this;
-    const { health, stamina } = player.stats;
+    const { health } = player.stats;
 
     input.update(rawDelta);
     if (input.isGamepadActive) this.audio.unlock();
@@ -135,25 +159,36 @@ export class Game {
       player.position,
       lockTarget,
     );
-    if (input.wasActionPressed("lightAttack")) player.combat.request("light");
-    if (input.wasActionPressed("heavyAttack")) player.combat.request("heavy");
-    if (input.wasActionPressed("parry")) player.combat.request("parry");
-    if (input.wasActionPressed("dodge")) player.combat.request("dodge");
+    this.requestActions();
 
     player.update(dt, {
       direction: cameraController.toWorldDirection(input.getMoveAxis()),
       isRunning: input.isRunning(),
       faceTarget: lockTarget,
+      aimDirection: cameraController.toWorldDirection({ x: 0, y: 1 }),
     });
     enemy.update(dt, health.isDead ? null : player.position);
-    this.combat.update();
+    this.combat.update(dt);
     this.updateRespawn(dt);
 
     cameraController.follow(rawDelta, player.position);
     this.vfx.update(rawDelta);
-    this.hud.update(rawDelta, health, stamina, enemy.isEngaged ? enemy.health : null);
+    this.hud.update(rawDelta, player, enemy.isEngaged ? enemy.health : null);
 
     input.endFrame();
+  }
+
+  private requestActions(): void {
+    const { input } = this;
+    const { combat } = this.player;
+    for (const weapon of WEAPON_ORDER) {
+      if (input.wasActionPressed(weapon)) combat.weapons.request(weapon);
+    }
+    if (input.wasActionPressed("nextWeapon")) combat.weapons.requestNext(1);
+    if (input.wasActionPressed("previousWeapon")) combat.weapons.requestNext(-1);
+    for (const [gameAction, action] of COMBAT_ACTIONS) {
+      if (input.wasActionPressed(gameAction)) combat.request(action);
+    }
   }
 
   private readonly handleGamepadConnected = ({ gamepad }: GamepadEvent): void => {
@@ -178,6 +213,7 @@ export class Game {
       this.playerRespawnTimer -= dt;
       if (this.playerRespawnTimer <= 0) {
         player.respawn();
+        this.combat.reset();
         this.lockOn.clear();
         enemy.respawn();
       }

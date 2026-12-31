@@ -1,15 +1,36 @@
 import type { SpellType } from "@/types";
+import { SPELLS } from "./Spells";
 
+/** Enfriamientos de los hechizos. Siguen corriendo aunque se lleve otra arma. */
 export class SpellSystem {
-  private activeSpell: SpellType = "projectile";
+  private readonly remaining: Record<SpellType, number> = {
+    projectile: 0,
+    fire: 0,
+    electricity: 0,
+    heal: 0,
+  };
 
-  public selectSpell(spell: SpellType): void {
-    this.activeSpell = spell;
+  /** Segundos que faltan para poder lanzarlo; 0 si está listo. */
+  public getCooldown(spell: SpellType): number {
+    return this.remaining[spell];
   }
 
-  public getActiveSpell(): SpellType {
-    return this.activeSpell;
+  /** Fracción del enfriamiento que falta, de 0 (listo) a 1. */
+  public getCooldownRatio(spell: SpellType): number {
+    return this.remaining[spell] / SPELLS[spell].cooldownSeconds;
   }
 
-  // Etapa 6: proyectil mágico, fuego, electricidad y curación con enfriamientos y consumo de stamina.
+  public startCooldown(spell: SpellType): void {
+    this.remaining[spell] = SPELLS[spell].cooldownSeconds;
+  }
+
+  public update(dt: number): void {
+    for (const spell of Object.keys(this.remaining) as SpellType[]) {
+      this.remaining[spell] = Math.max(0, this.remaining[spell] - dt);
+    }
+  }
+
+  public reset(): void {
+    this.update(Infinity);
+  }
 }

@@ -10,6 +10,18 @@ export type SoundName =
   | "parry"
   | "hurt"
   | "warning"
+  | "switch"
+  | "refused"
+  | "arcane"
+  | "arcaneHit"
+  | "fireCast"
+  | "explosion"
+  | "burn"
+  | "lightning"
+  | "heal"
+  | "ultimateReady"
+  | "ultimateStart"
+  | "ultimateSlam"
   | "enemyDeath"
   | "playerDeath";
 
@@ -88,6 +100,51 @@ export class AudioManager {
         // Dos notas casi iguales: el batido suena a peligro.
         this.tone({ type: "sawtooth", from: 196, to: 262, seconds: 0.55, gain: 0.2 });
         this.tone({ type: "sawtooth", from: 208, to: 277, seconds: 0.55, gain: 0.2 });
+        break;
+      case "switch":
+        this.noise({ filter: "highpass", from: 2500, to: 5200, seconds: 0.12, gain: 0.25, attack: 0.03 });
+        this.tone({ type: "triangle", from: 620 * pitch, to: 880, seconds: 0.12, gain: 0.12 });
+        break;
+      case "refused":
+        this.tone({ type: "square", from: 150, to: 110, seconds: 0.12, gain: 0.1 });
+        break;
+      case "arcane":
+        this.tone({ from: 920 * pitch, to: 380, seconds: 0.22, gain: 0.25 });
+        this.noise({ filter: "bandpass", from: 2400, to: 900, q: 2, seconds: 0.2, gain: 0.35, attack: 0.02 });
+        break;
+      case "arcaneHit":
+        this.tone({ type: "triangle", from: 520 * pitch, to: 130, seconds: 0.2, gain: 0.4 });
+        this.noise({ filter: "lowpass", from: 3000, to: 400, seconds: 0.12, gain: 0.35 });
+        break;
+      case "fireCast":
+        this.noise({ filter: "bandpass", from: 300, to: 1300 * pitch, q: 0.8, seconds: 0.45, gain: 0.8, attack: 0.08 });
+        break;
+      case "explosion":
+        this.noise({ filter: "lowpass", from: 1900, to: 90, seconds: 0.7, gain: 0.95 });
+        this.tone({ from: 110 * pitch, to: 32, seconds: 0.55, gain: 0.85 });
+        break;
+      case "burn":
+        this.noise({ filter: "highpass", from: 1800, to: 3200, seconds: 0.16, gain: 0.16, attack: 0.03 });
+        break;
+      case "lightning":
+        this.noise({ filter: "highpass", from: 6000, to: 900, seconds: 0.28, gain: 0.7 });
+        this.tone({ type: "sawtooth", from: 1500 * pitch, to: 70, seconds: 0.25, gain: 0.3 });
+        break;
+      case "heal":
+        this.tone({ from: 392, to: 523, seconds: 0.7, gain: 0.25 });
+        this.tone({ from: 587, to: 784, seconds: 0.9, gain: 0.2 });
+        break;
+      case "ultimateReady":
+        this.tone({ type: "triangle", from: 523, seconds: 0.5, gain: 0.22 });
+        this.tone({ type: "triangle", from: 784, seconds: 0.8, gain: 0.2 });
+        break;
+      case "ultimateStart":
+        this.tone({ type: "sawtooth", from: 90, to: 420, seconds: 0.7, gain: 0.25 });
+        this.noise({ filter: "bandpass", from: 200, to: 2600, q: 1, seconds: 0.7, gain: 0.5, attack: 0.5 });
+        break;
+      case "ultimateSlam":
+        this.noise({ filter: "lowpass", from: 2400, to: 60, seconds: 1, gain: 1 });
+        this.tone({ from: 95, to: 26, seconds: 0.9, gain: 1 });
         break;
       case "enemyDeath":
         this.tone({ type: "triangle", from: 260, to: 50, seconds: 0.9, gain: 0.45 });

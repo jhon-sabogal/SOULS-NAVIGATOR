@@ -2,15 +2,28 @@ import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { WeaponType } from "@/types";
 
 export interface WeaponAttacks {
-  light: AttackDefinition;
+  /** Combo de ataques normales: cada uno sigue al anterior si se encadenan. */
+  light: readonly AttackDefinition[];
   heavy: AttackDefinition;
+  ultimate: AttackDefinition;
+  /** Hechizos con tecla propia; solo los tiene la varita. */
+  electricity?: AttackDefinition;
+  heal?: AttackDefinition;
+}
+
+export interface WeaponStats {
+  /** Factor sobre la velocidad de movimiento. */
+  moveSpeedMultiplier: number;
+  /** Factor adicional mientras se ataca. */
+  attackMoveMultiplier: number;
+  /** Fracción del daño que atraviesa un parry exitoso. */
+  parryDamageLeakRatio: number;
 }
 
 export interface Weapon {
   readonly type: WeaponType;
   readonly name: string;
-  /** Fracción del daño que atraviesa un parry exitoso. */
-  readonly parryDamageLeakRatio: number;
-  /** null mientras el arma no esté implementada (etapa 6). */
-  readonly attacks: WeaponAttacks | null;
+  readonly ultimateName: string;
+  readonly stats: WeaponStats;
+  readonly attacks: WeaponAttacks;
 }

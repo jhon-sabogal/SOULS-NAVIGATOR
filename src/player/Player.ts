@@ -9,14 +9,20 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import { FighterAnimator } from "@/combat/FighterAnimator";
+import { createPlayerWeaponModels } from "@/combat/WeaponModels";
 import { GameConfig } from "@/core/GameConfig";
+import type { WeaponType } from "@/types";
 import { PlayerCombat } from "./PlayerCombat";
 import { PlayerMovement, type MovementInput } from "./PlayerMovement";
 import { PlayerStats } from "./PlayerStats";
+import { WEAPON_ORDER } from "./PlayerWeapons";
 
 const HIT_GLOW = new Color3(0.7, 0.1, 0.1);
 
-export type PlayerInput = Pick<MovementInput, "direction" | "isRunning" | "faceTarget">;
+export interface PlayerInput extends Pick<MovementInput, "direction" | "isRunning" | "faceTarget"> {
+  /** Hacia dónde mira la cámara: ahí se lanzan los hechizos si no hay objetivo fijado. */
+  aimDirection: Vector3;
+}
 
 /**
  * Jugador: colisionador invisible con origen en los pies y un modelo provisional que rota sobre él.
@@ -28,6 +34,7 @@ export class Player {
   private readonly collider: Mesh;
   private readonly model: TransformNode;
   private readonly animator: FighterAnimator;
+  private readonly weaponModels: Record<WeaponType, TransformNode>;
   private readonly bodyMaterial: StandardMaterial;
   private hitFlashTime = 0;
 
@@ -45,14 +52,18 @@ export class Player {
 
     this.model = new TransformNode("playerModel", scene);
     this.model.parent = this.collider;
-    this.animator = new FighterAnimator("player", scene, shadowGenerator, this.model, {
+    this.animator = new FighterAnimator("player", scene, this.model, {
       feetY: 0,
       bodyHeight: height,
       bodyRadius: radius,
       weaponHeight: height * 0.6,
-      weaponLength: 1.5,
-      weaponColor: new Color3(0.7, 0.72, 0.76),
     });
+    this.weaponModels = createPlayerWeaponModels(
+      scene,
+      shadowGenerator,
+      this.animator.weaponMount,
+    );
+    this.showActiveWeapon();
     this.createPlaceholderBody(scene, shadowGenerator, this.animator.root);
     this.movement = new PlayerMovement(this.collider, this.model, spawnPoint);
   }
@@ -70,11 +81,12 @@ export class Player {
   public update(dt: number, input: PlayerInput): void {
     const { combat } = this;
     combat.update(dt, input.direction, this.facing);
+    if (combat.weapons.justSwitched) this.showActiveWeapon();
     const isRolling = combat.dodge.kind === "roll";
     this.movement.update(dt, {
       // Al rodar se mira hacia donde se rueda, aunque haya un objetivo fijado.
       direction: isRolling ? combat.dodge.direction : input.direction,
-      faceTarget: isRolling ? null : input.faceTarget,
+      faceTarget: isRolling ? null : this.getFaceTarget(input),
       isRunning: input.isRunning && !combat.isBusy,
       speedMultiplier: combat.speedMultiplier,
       canTurn: combat.canTurn,
@@ -111,6 +123,17 @@ export class Player {
     this.movement.respawn();
     this.animator.reset();
     this.model.rotation.x = 0;
+  }
+
+  private getFaceTarget({ faceTarget, aimDirection }: PlayerInput): Vector3 | null {
+    if (faceTarget || !this.combat.isAiming) return faceTarget;
+    return this.position.add(aimDirection);
+  }
+
+  private showActiveWeapon(): void {
+    for (const type of WEAPON_ORDER) {
+      this.weaponModels[type].setEnabled(type === this.combat.weapons.active.type);
+    }
   }
 
   private createPlaceholderBody(

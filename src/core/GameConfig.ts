@@ -65,12 +65,13 @@ export const GameConfig = {
     playerStaggerSeconds: 0.4,
     hitFlashSeconds: 0.1,
     inputBufferSeconds: 0.25,
-    attackMoveMultiplier: 0.15,
     parryMoveMultiplier: 0.3,
     maxHitHeightDifference: 1.5,
     playerRespawnSeconds: 2.5,
     /** Avance de la recuperación (0 a 1) a partir del cual se puede encadenar otra acción. */
     recoveryCancelRatio: 0.55,
+    /** Tiempo tras un ataque normal en el que el siguiente continúa el combo. */
+    comboResetSeconds: 0.5,
     impactHeight: 1.15,
     wandParryDamageLeakRatio: 0.25,
   },
@@ -81,6 +82,23 @@ export const GameConfig = {
     /** Tiempos en segundos desde el inicio; entre ambos los golpes no alcanzan al jugador. */
     roll: { seconds: 0.55, distance: 4, invulnerableFrom: 0.03, invulnerableUntil: 0.4 },
     backstep: { seconds: 0.4, distance: 2.2, invulnerableFrom: 0.03, invulnerableUntil: 0.2 },
+  },
+  ultimate: {
+    maxCharge: 100,
+    chargePerDamage: 0.2,
+    chargePerParry: 15,
+  },
+  /** Los costes, daños y enfriamientos de cada hechizo están en magic/Spells.ts. */
+  magic: {
+    projectileRadius: 0.2,
+    /** Velocidad en m/s y giro hacia el objetivo en radianes por segundo. */
+    projectile: { speed: 20, turnRate: 4 },
+    fire: { speed: 14, turnRate: 1.5 },
+    explosionRadius: 2.2,
+    burn: { pulses: 4, intervalSeconds: 0.75, damagePerPulse: 2 },
+    healAmount: 35,
+    /** Apertura de la ráfaga de la definitiva a cada lado. */
+    ultimateFanRadians: 0.5,
   },
   enemy: {
     maxHealth: 260,
@@ -130,6 +148,10 @@ export const GameConfig = {
     criticalHit: {
       time: { scale: 0.05, holdSeconds: 0.09, recoverySeconds: 0.05 },
       shake: { intensity: 0.11, seconds: 0.25 },
+    },
+    ultimateHit: {
+      time: { scale: 0.05, holdSeconds: 0.14, recoverySeconds: 0.15 },
+      shake: { intensity: 0.22, seconds: 0.45 },
     },
     parry: {
       time: { scale: 0.1, holdSeconds: 0.12, recoverySeconds: 0.3 },

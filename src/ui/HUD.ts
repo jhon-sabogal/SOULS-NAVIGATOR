@@ -1,5 +1,8 @@
 import type { HealthSystem } from "@/combat/HealthSystem";
-import type { StaminaSystem } from "@/combat/StaminaSystem";
+import { SPELLS } from "@/magic/Spells";
+import type { Player } from "@/player/Player";
+import { WEAPON_ORDER } from "@/player/PlayerWeapons";
+import type { SpellType, WeaponType } from "@/types";
 
 const STYLES = `
 .hud { position: fixed; inset: 0; pointer-events: none; font-family: Georgia, serif; color: #f0e9d8; }
@@ -8,21 +11,52 @@ const STYLES = `
 .hud-enemy p { margin-bottom: 4px; font-size: 16px; text-shadow: 0 1px 3px #000; }
 .hud-bar { height: 14px; background: rgba(10, 12, 16, 0.75); border: 1px solid rgba(240, 233, 216, 0.45); }
 .hud-player .hud-bar { width: 280px; }
+.hud-player .hud-bar.thin { height: 8px; width: 200px; }
 .hud-fill { height: 100%; width: 100%; }
 .hud-health { background: #a83232; }
 .hud-stamina { background: #4f9150; }
 .hud-stamina.exhausted { background: #6d6d6d; }
+.hud-ultimate { background: #a07c2c; }
+.hud-ultimate.ready { background: #ffd35c; box-shadow: 0 0 10px #ffd35c; }
+.hud-slots { display: flex; gap: 6px; margin-top: 4px; }
+.hud-slot { position: relative; padding: 4px 8px; font-size: 13px; overflow: hidden; opacity: 0.6;
+  background: rgba(10, 12, 16, 0.75); border: 1px solid rgba(240, 233, 216, 0.3); }
+.hud-slot b { margin-right: 5px; color: #ffd98a; }
+.hud-slot.active { opacity: 1; border-color: #ffd98a; }
+.hud-cooldown { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; background: rgba(120, 150, 200, 0.5); }
 .hud-message { position: absolute; top: 24%; width: 100%; text-align: center; font-size: 30px;
   text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity 0.25s; }
 .hud-message.visible { opacity: 1; transition: none; }
 `;
 
-/** Barras de vida y stamina del jugador, vida del enemigo y mensajes de combate. */
+const WEAPON_LABELS: Record<WeaponType, string> = {
+  greatsword: "Espada",
+  rapier: "Florete",
+  wand: "Varita",
+};
+
+const SPELL_KEYS: readonly [SpellType, string][] = [
+  ["projectile", "Clic izq."],
+  ["fire", "Clic der."],
+  ["electricity", "F"],
+  ["heal", "E"],
+];
+
+interface SpellSlot {
+  element: HTMLElement;
+  cooldown: HTMLElement;
+}
+
+/** Barras, arma y hechizos del jugador, vida del enemigo y mensajes de combate. */
 export class HUD {
   private readonly root = document.createElement("div");
   private readonly style = document.createElement("style");
   private readonly playerHealth: HTMLElement;
   private readonly playerStamina: HTMLElement;
+  private readonly playerUltimate: HTMLElement;
+  private readonly weaponSlots = new Map<WeaponType, HTMLElement>();
+  private readonly spellRow: HTMLElement;
+  private readonly spellSlots = new Map<SpellType, SpellSlot>();
   private readonly enemyHealth: HTMLElement;
   private readonly enemyPanel: HTMLElement;
   private readonly message: HTMLElement;
@@ -36,6 +70,18 @@ export class HUD {
     const playerPanel = this.addElement(this.root, "hud-player");
     this.playerHealth = this.addBar(playerPanel, "hud-health");
     this.playerStamina = this.addBar(playerPanel, "hud-stamina");
+    this.playerUltimate = this.addBar(playerPanel, "hud-ultimate", "hud-bar thin");
+
+    const weaponRow = this.addElement(playerPanel, "hud-slots");
+    WEAPON_ORDER.forEach((type, index) => {
+      this.weaponSlots.set(type, this.addSlot(weaponRow, String(index + 1), WEAPON_LABELS[type]));
+    });
+    this.spellRow = this.addElement(playerPanel, "hud-slots");
+    for (const [spell, key] of SPELL_KEYS) {
+      const element = this.addSlot(this.spellRow, key, SPELLS[spell].name);
+      this.spellSlots.set(spell, { element, cooldown: this.addElement(element, "hud-cooldown") });
+    }
+
     this.enemyPanel = this.addElement(this.root, "hud-enemy");
     const enemyName = document.createElement("p");
     enemyName.textContent = "Enemigo de prueba";
@@ -52,16 +98,25 @@ export class HUD {
     this.messageTime = seconds;
   }
 
-  public update(
-    dt: number,
-    health: HealthSystem,
-    stamina: StaminaSystem,
-    /** null si no hay ningún enemigo combatiendo. */
-    enemyHealth: HealthSystem | null,
-  ): void {
-    this.setFill(this.playerHealth, health);
-    this.setFill(this.playerStamina, stamina);
-    this.playerStamina.classList.toggle("exhausted", stamina.isExhausted);
+  /** `enemyHealth` es null si no hay ningún enemigo combatiendo. */
+  public update(dt: number, { stats, combat }: Player, enemyHealth: HealthSystem | null): void {
+    this.setFill(this.playerHealth, stats.health);
+    this.setFill(this.playerStamina, stats.stamina);
+    this.playerStamina.classList.toggle("exhausted", stats.stamina.isExhausted);
+    this.setFill(this.playerUltimate, combat.ultimate);
+    this.playerUltimate.classList.toggle("ready", combat.ultimate.isReady);
+
+    const activeType = combat.weapons.active.type;
+    for (const [type, slot] of this.weaponSlots) {
+      slot.classList.toggle("active", type === activeType);
+    }
+    this.spellRow.style.visibility = activeType === "wand" ? "visible" : "hidden";
+    for (const [spell, { element, cooldown }] of this.spellSlots) {
+      const ratio = combat.spells.getCooldownRatio(spell);
+      element.classList.toggle("active", ratio <= 0);
+      cooldown.style.height = `${ratio * 100}%`;
+    }
+
     if (enemyHealth) this.setFill(this.enemyHealth, enemyHealth);
     this.enemyPanel.style.visibility = enemyHealth ? "visible" : "hidden";
 
@@ -80,8 +135,16 @@ export class HUD {
     element.style.width = `${(stat.current / stat.max) * 100}%`;
   }
 
-  private addBar(parent: HTMLElement, fillClass: string): HTMLElement {
-    return this.addElement(this.addElement(parent, "hud-bar"), `hud-fill ${fillClass}`);
+  private addBar(parent: HTMLElement, fillClass: string, barClass = "hud-bar"): HTMLElement {
+    return this.addElement(this.addElement(parent, barClass), `hud-fill ${fillClass}`);
+  }
+
+  private addSlot(parent: HTMLElement, key: string, label: string): HTMLElement {
+    const slot = this.addElement(parent, "hud-slot");
+    const keyElement = document.createElement("b");
+    keyElement.textContent = key;
+    slot.append(keyElement, label);
+    return slot;
   }
 
   private addElement(parent: HTMLElement, className: string): HTMLElement {

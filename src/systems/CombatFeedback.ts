@@ -1,7 +1,9 @@
+import { Vector3 } from "@babylonjs/core";
 import type { CameraController } from "@/camera/CameraController";
-import type { CombatEvent } from "@/combat/CombatSystem";
+import type { CombatEvent } from "@/combat/CombatEvents";
 import { GameConfig } from "@/core/GameConfig";
 import type { TimeController, TimeEffect } from "@/core/TimeController";
+import type { ActionRefusal } from "@/player/PlayerCombat";
 import type { HUD } from "@/ui/HUD";
 import type { AudioManager } from "./AudioManager";
 import type { VFXManager } from "./VFXManager";
@@ -10,6 +12,12 @@ interface ImpactFeel {
   time: TimeEffect;
   shake: { intensity: number; seconds: number };
 }
+
+const REFUSAL_MESSAGES: Partial<Record<ActionRefusal, string>> = {
+  needsWand: "Necesitas la varita (3)",
+  fullHealth: "Ya tienes toda la vida",
+  ultimateNotReady: "La definitiva aún no está cargada",
+};
 
 /**
  * Traduce lo que ocurre en el combate a sensaciones: efectos, sonido, cámara, tiempo y mensajes.
@@ -36,12 +44,53 @@ export class CombatFeedback {
       case "dodge":
         audio.play("dodge");
         break;
+      case "weaponSwitch":
+        audio.play("switch");
+        break;
+      case "actionRefused": {
+        audio.play("refused");
+        const text = event.refusal && REFUSAL_MESSAGES[event.refusal];
+        if (text) hud.showMessage(text, "#cfc7b4");
+        break;
+      }
+      case "spellCast":
+        if (event.spell === "projectile") audio.play("arcane");
+        else if (event.spell === "fire") audio.play("fireCast");
+        break;
+      case "fireExplosion":
+        vfx.playImpact("fire", position);
+        audio.play("explosion");
+        this.feel(feedback.heavyHit);
+        break;
+      case "lightningBolt":
+        vfx.playLightning(position, event.target ?? position);
+        audio.play("lightning");
+        break;
+      case "burnTick":
+        vfx.playImpact("burn", position);
+        audio.play("burn");
+        break;
+      case "playerHealed":
+        vfx.playImpact("heal", position);
+        audio.play("heal");
+        break;
+      case "ultimateReady":
+        audio.play("ultimateReady");
+        hud.showMessage("Definitiva lista (R)", "#ffd35c", 1.5);
+        break;
+      case "ultimateStart":
+        audio.play("ultimateStart");
+        break;
+      case "ultimateSlam":
+        vfx.playImpact("ultimate", position.add(new Vector3(0, 0.6, 0)));
+        audio.play("ultimateSlam");
+        this.feel(feedback.ultimateHit);
+        break;
       case "unparryableWarning":
         audio.play("warning");
         break;
       case "enemyHit":
-        vfx.playImpact("hit", position);
-        audio.play(isHeavy ? "hitHeavy" : "hitLight");
+        this.playHit(event);
         this.feel(isHeavy ? feedback.heavyHit : feedback.lightHit);
         break;
       case "enemyCriticalHit":
@@ -75,6 +124,17 @@ export class CombatFeedback {
         audio.play("playerDeath");
         hud.showMessage("Has muerto", "#c23b3b", combat.playerRespawnSeconds);
         break;
+    }
+  }
+
+  /** La explosión y el rayo ya tienen su propio efecto; aquí solo se añade el del impacto. */
+  private playHit({ position, isHeavy, spell }: CombatEvent): void {
+    if (spell === "projectile") {
+      this.vfx.playImpact("arcane", position);
+      this.audio.play("arcaneHit");
+    } else if (!spell) {
+      this.vfx.playImpact("hit", position);
+      this.audio.play(isHeavy ? "hitHeavy" : "hitLight");
     }
   }
 

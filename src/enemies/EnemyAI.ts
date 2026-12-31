@@ -102,6 +102,11 @@ export class EnemyAI {
     return null;
   }
 
+  /** Un golpe a distancia también lo pone en guardia. */
+  public provoke(): void {
+    if (this.currentMode === "idle") this.currentMode = "chase";
+  }
+
   /** Un parry corta el combo entero, no solo el golpe actual. */
   public cancelCombo(): void {
     this.combo = [];

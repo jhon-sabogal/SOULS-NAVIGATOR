@@ -1,6 +1,6 @@
 import { Color3, Color4, type Mesh, ParticleSystem, type Scene, type StandardMaterial, Vector3 } from "@babylonjs/core";
 import { CombatLight, PARRYABLE, UNPARRYABLE } from "@/characters/CombatLight";
-import { createCracks, createLane, createRings, MARK_HEIGHT } from "@/characters/GroundMarks";
+import { createCracks, createCrest, createLane, createRift, createRings, MARK_HEIGHT } from "@/characters/GroundMarks";
 import type { HumanoidRig } from "@/characters/HumanoidRig";
 import { createLightMaterial } from "@/characters/Materials";
 import { getGlowCharge, type GlowSource, WeaponGlow } from "@/characters/WeaponGlow";
@@ -39,6 +39,10 @@ const CORRUPTION: Record<BossPhase, Color3> = {
 const ATTACK_LIGHT = 0.3;
 const WAVE_FADE_SECONDS = 0.35;
 const CRACKS_SECONDS = 5;
+/** Lo que tarda en cerrarse una grieta que corre por el suelo, y metros entre sus nubes de polvo. */
+const RIFT_SECONDS = 2.2;
+const RIFT_DUST_GAP = 1.5;
+const RIFT_HALF_WIDTH = 0.8;
 
 /** Corrupción, vetas de la hoja, señales en el suelo, ondas, polvo y partículas de un jefe. */
 export class BossEffects {
@@ -52,6 +56,9 @@ export class BossEffects {
   private readonly circle: Mesh;
   private readonly wave: Mesh;
   private readonly cracks: Mesh;
+  private readonly rift: Mesh;
+  /** Frente de la grieta: astillas de luz que levanta al correr. */
+  private readonly crest: Mesh;
   private readonly aura: ParticleSystem;
   private readonly charge: ParticleSystem;
   private readonly dust: ParticleSystem;
@@ -60,6 +67,9 @@ export class BossEffects {
   private time = 0;
   private waveFade = 0;
   private cracksTime = 0;
+  private riftTime = 0;
+  /** Metros que llevaba la grieta al levantar la última nube de polvo. */
+  private riftDust = 0;
   private fadedOut = 0;
 
   constructor(
@@ -86,9 +96,9 @@ export class BossEffects {
     this.circle = createRings(`${id}Circle`, scene, [[0, 0, 0.1], [0.86, 0, 0.2], [0.97, 0, 0.95], [1, 0, 0]]);
     this.wave = createRings(`${id}Wave`, scene, [[0.72, 0, 0], [0.96, 0, 0.7], [1, 0.02, 1], [1.015, 1, 0]]);
     this.cracks = createCracks(`${id}Cracks`, scene, height > 3 ? 23 : 61);
-    for (const mesh of [this.lane, this.circle, this.wave, this.cracks]) {
-      mesh.material = createLightMaterial(`${mesh.name}Mat`, scene);
-    }
+    this.rift = createRift(`${id}Rift`, scene, 37, RIFT_HALF_WIDTH);
+    this.crest = createCrest(`${id}Crest`, scene, 19);
+    for (const mesh of this.marks) mesh.material = createLightMaterial(`${mesh.name}Mat`, scene);
 
     this.aura = this.createParticles("Aura", scene, dot, {
       capacity: 260, size: [0.035, 0.11], life: [0.5, 1.3], power: [0.15, 0.6], gravity: 0.9,
@@ -107,9 +117,14 @@ export class BossEffects {
     this.dust.manualEmitCount = 0;
   }
 
+  /** Todo lo que dibuja en el suelo. */
+  private get marks(): readonly Mesh[] {
+    return [this.lane, this.circle, this.wave, this.cracks, this.rift, this.crest];
+  }
+
   /** Compila los shaders por adelantado: el primer aviso de un ataque tiene que verse. */
   public async prepare(): Promise<void> {
-    const marks = [this.lane, this.circle, this.wave, this.cracks];
+    const { marks } = this;
     for (const mark of marks) {
       // Babylon usa otra variante del shader con las mallas estiradas, y así se dibujan siempre.
       mark.scaling.set(2, 1, 2);
@@ -130,6 +145,7 @@ export class BossEffects {
     this.updateSigns(state);
     this.updateWave(dt, state);
     this.updateCracks(dt);
+    this.updateRift(dt, state);
     this.updateParticles(state);
     this.fadedOut = state.mode === "dying" ? Math.max(0, state.stateProgress - 1) : 0;
     const visibility = 1 - Math.max(this.fadedOut, state.shadowLevel);
@@ -162,6 +178,11 @@ export class BossEffects {
       case "pound":
         this.puff(position, 1.6, 70);
         this.crackGround(position, 3.4);
+        break;
+      case "rift":
+        this.puff(position, 1.2, 60);
+        this.crackGround(position, 2.6);
+        this.riftDust = 0;
         break;
       case "quake":
         this.puff(position, 2.2, 110);
@@ -200,9 +221,10 @@ export class BossEffects {
     this.trail.clear();
     this.glow.clear();
     this.combatLight.clear();
-    for (const mesh of [this.lane, this.circle, this.wave, this.cracks]) mesh.setEnabled(false);
+    for (const mesh of this.marks) mesh.setEnabled(false);
     this.waveFade = 0;
     this.cracksTime = 0;
+    this.riftTime = 0;
     this.aura.emitRate = 0;
     this.charge.emitRate = 0;
     for (const mesh of [...this.model.armor, this.model.cape.mesh]) mesh.visibility = 1;
@@ -332,6 +354,37 @@ export class BossEffects {
     const strength = Math.min(1, this.cracksTime / 2) * (0.75 + 0.25 * Math.sin(this.time * 6));
     getLight(this.cracks).emissiveColor = CORRUPTION[2].scale(Math.max(0, strength));
     if (this.cracksTime <= 0) this.cracks.setEnabled(false);
+  }
+
+  /** La grieta crece tras su frente, que levanta astillas de luz y polvo, y luego se cierra poco a poco. */
+  private updateRift(dt: number, { attack, strike, phase, position, facing }: BossVisualState): void {
+    const { rift, crest } = this;
+    const area = strike?.attack.area;
+    const isRunning = attack?.phase === "active" && area?.shape === "rift";
+    crest.setEnabled(isRunning);
+    if (strike && isRunning) {
+      const front = area.from + (strike.attack.range - area.from) * attack.phaseProgress;
+      const sin = Math.sin(facing);
+      const cos = Math.cos(facing);
+      rift.position.set(position.x + sin * area.from, position.y + MARK_HEIGHT, position.z + cos * area.from);
+      rift.rotation.y = facing;
+      rift.scaling.z = Math.max(0.1, front - area.from);
+      crest.position.set(position.x + sin * front, position.y, position.z + cos * front);
+      crest.rotation.y = facing;
+      crest.scaling.set(area.halfWidth, 1.7 + 0.25 * Math.sin(this.time * 40), 1.1);
+      const color = strike.attack.isParryable ? PARRYABLE : UNPARRYABLE;
+      getLight(rift).emissiveColor.copyFrom(color);
+      getLight(crest).emissiveColor.copyFrom(color);
+      rift.setEnabled(true);
+      this.riftTime = RIFT_SECONDS;
+      if (front - this.riftDust < RIFT_DUST_GAP) return;
+      this.riftDust = front;
+      this.puff(crest.position, 0.6, 14);
+    } else if (this.riftTime > 0) {
+      this.riftTime -= dt;
+      getLight(rift).emissiveColor = CORRUPTION[phase].scale(Math.max(0, this.riftTime / RIFT_SECONDS));
+      if (this.riftTime <= 0) rift.setEnabled(false);
+    }
   }
 
   private updateParticles({ mode, phase, attack, strike, stateProgress, shadowLevel, position }: BossVisualState): void {

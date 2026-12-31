@@ -148,6 +148,85 @@ export const UPPERCUT: StrikeClip = {
   ],
 };
 
+/** El segundo tajo ascendente, de izquierda a derecha. */
+export const UPPERCUT_RIGHT: StrikeClip = {
+  recoverFrom: 0.45,
+  keys: [
+    key(0.6, "smooth", { hipZ: 0, hipY: -0.17, twist: -50, lean: 30, armYaw: -50, reach: 0.25, gripY: 0.37, bladeYaw: -148, bladePitch: 22, headYaw: 38, headPitch: -20, footLZ: 0.2 }),
+    key(0.86, "linear", { hipZ: 0, hipY: -0.19, twist: -54, lean: 32, armYaw: -54, reach: 0.25, gripY: 0.35, bladeYaw: -155, bladePitch: 24, headYaw: 41, headPitch: -22, footLZ: 0.2 }),
+    key(1, "in", { hipZ: 0.05, hipY: -0.1, twist: -8, lean: 14, armYaw: 8, reach: 0.34, gripY: 0.5, bladeYaw: -14, bladePitch: 14, footRZ: 0.07, headYaw: 0 }),
+    key(1.6, "linear", { hipZ: 0.06, hipY: 0.01, twist: 26, lean: -8, armYaw: 46, reach: 0.3, gripY: 0.9, bladeYaw: 18, bladePitch: -62, footRZ: 0.07, headPitch: -4 }),
+    key(2.2, "out", { hipZ: 0.05, hipY: 0.02, twist: 34, lean: -12, armYaw: 58, reach: 0.2, gripY: 1.02, bladeYaw: 26, bladePitch: -112, footRZ: 0.07, headPitch: 2 }),
+  ],
+};
+
+/** Con la hoja aún clavada la hunde de golpe, y el suelo responde a su alrededor. */
+export const AFTERSHOCK: StrikeClip = {
+  recoverFrom: 0.5,
+  keys: [
+    key(0.5, "smooth", { hipY: -0.2, hipZ: 0.05, lean: 30, twist: 0, armYaw: 6, reach: 0.27, gripY: 0.56, bladeYaw: 0, bladePitch: 74, twoHanded: 1, headPitch: -20, headYaw: 0, footLZ: 0.22, footRZ: -0.2 }),
+    key(0.86, "linear", { hipY: -0.17, hipZ: 0.04, lean: 22, twist: 0, armYaw: 6, reach: 0.27, gripY: 0.64, bladeYaw: 0, bladePitch: 78, twoHanded: 1, headPitch: -16, headYaw: 0, footLZ: 0.22, footRZ: -0.2 }),
+    key(1, "in", { hipY: -0.28, hipZ: 0.05, lean: 46, twist: 0, armYaw: 6, reach: 0.28, gripY: 0.36, bladeYaw: 0, bladePitch: 82, twoHanded: 1, headPitch: -30, headYaw: 0, footLZ: 0.24, footRZ: -0.24 }),
+    key(2.3, "linear", { hipY: -0.285, hipZ: 0.05, lean: 48, twist: 0, armYaw: 6, reach: 0.28, gripY: 0.35, bladeYaw: 0, bladePitch: 82, twoHanded: 1, headPitch: -26, headYaw: 0, footLZ: 0.24, footRZ: -0.24 }),
+  ],
+};
+
+// Al lanzar, la espada queda baja y a un lado: lo que amenaza es la mano izquierda.
+const toss = (at: number, ease: ClipKey["ease"], changes: Partial<Pose>): ClipKey =>
+  key(at, ease, { armYaw: 96, reach: 0.27, gripY: 0.44, bladeYaw: 128, bladePitch: 26, ...changes });
+
+/** Dos cuchillas seguidas con la mano libre: una de revés y otra al volver el brazo. */
+export const DOUBLE_THROW: StrikeClip = {
+  recoverFrom: 0.3,
+  keys: [
+    toss(0.6, "smooth", { hipY: -0.06, twist: 44, lean: 8, headYaw: -38, offX: 0.1, offY: 0.24, offZ: 0.12, footLZ: 0.16 }),
+    toss(0.88, "linear", { hipY: -0.07, twist: 50, lean: 6, headYaw: -43, offX: 0.13, offY: 0.25, offZ: 0.1, footLZ: 0.16 }),
+    toss(1, "in", { hipY: -0.06, twist: -4, lean: 20, headYaw: 4, offX: -0.16, offY: 0.22, offZ: 0.42, footLZ: 0.2 }),
+    toss(1.2, "out", { hipY: -0.06, twist: -26, lean: 18, headYaw: 22, offX: -0.42, offY: 0.16, offZ: 0.2, footLZ: 0.2 }),
+    toss(1.4, "smooth", { hipY: -0.05, twist: 20, lean: 8, headYaw: -18, offX: -0.18, offY: 0.42, offZ: -0.04, footLZ: 0.2 }),
+    toss(1.52, "in", { hipY: -0.07, twist: -10, lean: 24, headYaw: 8, offX: -0.14, offY: 0.2, offZ: 0.43, footLZ: 0.2 }),
+    toss(2, "out", { hipY: -0.08, twist: -30, lean: 26, headYaw: 26, offX: -0.24, offY: -0.02, offZ: 0.3, footLZ: 0.2 }),
+  ],
+};
+
+/** El mismo lanzamiento mientras salta hacia atrás, con las piernas recogidas. */
+export const LEAPING_THROW: StrikeClip = {
+  recoverFrom: 0.4,
+  keys: [
+    toss(0.32, "smooth", { hipY: -0.2, lean: 30, twist: 30, headYaw: -26, headPitch: -20, offX: 0.04, offY: 0.14, offZ: 0.18, footLZ: 0.12, footRZ: -0.1 }),
+    toss(0.8, "out", { hipY: 0.01, lean: -10, twist: 48, headYaw: -42, offX: 0.12, offY: 0.27, offZ: 0.1, footLZ: 0.2, footLY: 0.16, footRZ: 0.02, footRY: 0.22 }),
+    toss(1, "in", { hipY: 0, lean: 8, twist: -4, headYaw: 4, offX: -0.16, offY: 0.22, offZ: 0.42, footLZ: 0.18, footLY: 0.17, footRZ: -0.06, footRY: 0.24 }),
+    toss(1.2, "out", { hipY: 0, lean: 6, twist: -26, headYaw: 22, offX: -0.42, offY: 0.16, offZ: 0.2, footLZ: 0.18, footLY: 0.15, footRZ: -0.1, footRY: 0.22 }),
+    toss(1.4, "smooth", { hipY: 0, lean: 2, twist: 20, headYaw: -18, offX: -0.18, offY: 0.42, offZ: -0.04, footLZ: 0.16, footLY: 0.09, footRZ: -0.14, footRY: 0.14 }),
+    toss(1.52, "in", { hipY: -0.03, lean: 20, twist: -10, headYaw: 8, offX: -0.14, offY: 0.2, offZ: 0.43, footLZ: 0.16, footLY: 0.05, footRZ: -0.18, footRY: 0.08 }),
+    toss(1.7, "in", { hipY: -0.2, lean: 34, twist: -22, headYaw: 18, headPitch: -20, offX: -0.24, offY: 0, offZ: 0.3, footLZ: 0.2, footRZ: -0.24 }),
+    toss(2.4, "out", { hipY: -0.16, lean: 30, twist: -10, headYaw: 8, headPitch: -16, offX: -0.24, offY: 0, offZ: 0.26, footLZ: 0.2, footRZ: -0.22 }),
+  ],
+};
+
+/** Un solo gesto amplio, de derecha a izquierda, que suelta el abanico entero. */
+export const FAN_THROW: StrikeClip = {
+  recoverFrom: 0.35,
+  keys: [
+    toss(0.55, "smooth", { hipY: -0.11, twist: 58, lean: 22, headYaw: -48, headPitch: -12, offX: 0.17, offY: 0.1, offZ: 0.05, footLZ: 0.18 }),
+    toss(0.88, "linear", { hipY: -0.13, twist: 66, lean: 24, headYaw: -54, headPitch: -14, offX: 0.19, offY: 0.1, offZ: 0.02, footLZ: 0.18 }),
+    toss(1, "in", { hipY: -0.07, twist: 4, lean: 16, headYaw: -2, offX: -0.12, offY: 0.22, offZ: 0.44, footLZ: 0.24 }),
+    toss(1.8, "out", { hipY: -0.06, twist: -44, lean: 12, headYaw: 38, offX: -0.5, offY: 0.24, offZ: 0.08, footLZ: 0.24 }),
+    toss(2.4, "linear", { hipY: -0.06, twist: -48, lean: 13, headYaw: 40, offX: -0.5, offY: 0.21, offZ: 0.04, footLZ: 0.24 }),
+  ],
+};
+
+/** Recoge la sombra contra el pecho y abre los brazos: las cuchillas se alzan sobre él. */
+export const SUMMON: StrikeClip = {
+  recoverFrom: 0.35,
+  keys: [
+    key(0.5, "smooth", { hipY: -0.13, lean: 34, twist: 6, headPitch: 22, headYaw: 0, armYaw: 40, reach: 0.2, gripY: 0.44, bladeYaw: 20, bladePitch: 34, offX: -0.02, offY: 0.08, offZ: 0.2 }),
+    key(0.8, "linear", { hipY: -0.15, lean: 37, twist: 6, headPitch: 26, headYaw: 0, armYaw: 40, reach: 0.19, gripY: 0.42, bladeYaw: 20, bladePitch: 36, offX: 0, offY: 0.07, offZ: 0.19 }),
+    key(1, "in", { hipY: 0.005, lean: -14, twist: 4, headPitch: -20, headYaw: 0, armYaw: 82, reach: 0.34, gripY: 0.72, bladeYaw: 72, bladePitch: -38, offX: -0.42, offY: 0.28, offZ: 0.02 }),
+    key(2.2, "linear", { hipY: 0, lean: -16, twist: 4, headPitch: -22, headYaw: 0, armYaw: 84, reach: 0.34, gripY: 0.74, bladeYaw: 74, bladePitch: -42, offX: -0.43, offY: 0.3, offZ: 0.02 }),
+  ],
+};
+
 // En las patadas la espada queda recogida a un lado, para que no parezca que va a cortar.
 const kick = (at: number, ease: ClipKey["ease"], changes: Partial<Pose>): ClipKey =>
   key(at, ease, { armYaw: 118, reach: 0.25, gripY: 0.62, bladeYaw: 165, bladePitch: 34, offX: -0.22, offY: 0.17, offZ: 0.16, footLX: 0, footLZ: 0, ...changes });
@@ -197,6 +276,20 @@ export const THRUST_KICK: StrikeClip = {
     kick(1, "in", { hipY: 0, hipZ: 0.05, lean: -26, headPitch: 14, footLZ: -0.04, footRX: 0.03, footRZ: 0.56, footRY: 0.42 }),
     kick(2.1, "out", { hipY: 0, hipZ: 0.06, lean: -26, headPitch: 14, footLZ: -0.04, footRX: 0.03, footRZ: 0.55, footRY: 0.4 }),
     kick(2.5, "out", { hipY: -0.08, hipZ: 0.05, lean: 12, footRX: 0.1, footRZ: 0.26 }),
+  ],
+};
+
+/** Salta muy alto, se queda suspendido con las rodillas recogidas y cae en picado con el talón por delante. */
+export const DIVE_KICK: StrikeClip = {
+  recoverFrom: 0.45,
+  keys: [
+    kick(0.2, "smooth", { hipY: -0.22, lean: 34, headPitch: -26, footLX: -0.08, footLZ: 0.1, footRX: 0.1, footRZ: -0.1 }),
+    kick(0.42, "out", { hipY: 0.01, lean: 6, headPitch: -4, offX: -0.4, offY: 0.3, offZ: 0, footLZ: 0.12, footLY: 0.2, footRX: 0.05, footRZ: 0.08, footRY: 0.24 }),
+    kick(0.72, "linear", { hipY: 0.01, lean: -8, headPitch: 14, offX: -0.42, offY: 0.34, offZ: -0.02, footLZ: 0.1, footLY: 0.24, footRX: 0.05, footRZ: 0.1, footRY: 0.28 }),
+    kick(0.84, "in", { hipY: 0, lean: -32, headPitch: 26, offX: -0.4, offY: 0.3, offZ: -0.08, footLX: -0.05, footLZ: 0.02, footLY: 0.24, footRX: 0.03, footRZ: 0.52, footRY: 0.14 }),
+    kick(1.05, "linear", { hipY: -0.02, lean: -30, headPitch: 24, offX: -0.4, offY: 0.28, offZ: -0.08, footLX: -0.05, footLZ: -0.02, footLY: 0.18, footRX: 0.03, footRZ: 0.5, footRY: 0.06 }),
+    kick(1.7, "out", { hipY: -0.23, lean: 30, headPitch: -16, footLX: -0.09, footLZ: -0.14, footRX: 0.08, footRZ: 0.3 }),
+    kick(2.4, "linear", { hipY: -0.24, lean: 33, headPitch: -14, footLX: -0.09, footLZ: -0.14, footRX: 0.08, footRZ: 0.3 }),
   ],
 };
 

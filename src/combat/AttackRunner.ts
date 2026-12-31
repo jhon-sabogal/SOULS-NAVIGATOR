@@ -59,6 +59,15 @@ export class AttackRunner {
     }
   }
 
+  /** Avance del paso que acompaña al golpe, de 0 a 1; termina con la fase activa. */
+  public get lungeProgress(): number {
+    const attack = this.definition;
+    if (!attack) return 0;
+    const from = attack.windupSeconds * (attack.lungeFrom ?? 1);
+    const until = attack.windupSeconds + attack.activeSeconds;
+    return Math.min(1, Math.max(0, (this.elapsed - from) / (until - from)));
+  }
+
   public start(attack: AttackDefinition): void {
     this.cancel();
     this.definition = attack;

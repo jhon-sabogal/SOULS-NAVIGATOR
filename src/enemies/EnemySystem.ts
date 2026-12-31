@@ -1,4 +1,5 @@
 import { Scene, ShadowGenerator, Vector3 } from "@babylonjs/core";
+import type { PlayerView } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { Enemy, type EnemySignalHandler } from "./Enemy";
@@ -11,6 +12,8 @@ import { ENEMY_SPAWNS } from "./EnemySpawns";
 export class EnemySystem {
   public readonly enemies: readonly Enemy[];
   private readonly effects: EnemyEffects;
+  /** Lo que falta para que pueda empezar a atacar otro. */
+  private turnDelay = 0;
 
   constructor(
     scene: Scene,
@@ -51,19 +54,43 @@ export class EnemySystem {
     return this.enemies.some((enemy) => enemy.isEngaged);
   }
 
-  /** `playerPosition` es el jugador, y `isPlayerAlive` si se le puede atacar. */
-  public update(dt: number, playerPosition: Vector3, isPlayerAlive: boolean): void {
-    const { activeDistance, maxAttackers } = GameConfig.enemy;
+  /** `player.isAlive` es false si no se le puede atacar. */
+  public update(dt: number, player: PlayerView): void {
+    const { activeDistance, maxAttackers, attackerGapSeconds } = GameConfig.enemy;
+    this.turnDelay = Math.max(0, this.turnDelay - dt);
     let attackers = this.enemies.filter((enemy) => enemy.isAttacking).length;
     for (const enemy of this.enemies) {
-      const isNear = Vector3.Distance(enemy.position, playerPosition) < activeDistance;
+      const isNear = Vector3.Distance(enemy.position, player.position) < activeDistance;
       enemy.setActive(isNear);
       if (!isNear) continue;
       const wasAttacking = enemy.isAttacking;
-      enemy.update(dt, isPlayerAlive ? playerPosition : null, attackers < maxAttackers);
-      if (!wasAttacking && enemy.isAttacking) attackers++;
+      // Mientras el jugador encaja un golpe de uno, los demás no se suman.
+      const isFair = attackers === 0 || !player.isStaggered;
+      const canStartAttack = attackers < maxAttackers && this.turnDelay <= 0 && isFair;
+      enemy.update(dt, { player, canStartAttack, crowdSide: this.getCrowdSide(enemy, player.position) });
+      if (wasAttacking || !enemy.isAttacking) continue;
+      attackers++;
+      this.turnDelay = attackerGapSeconds;
     }
     this.effects.update(dt, this.enemies);
+  }
+
+  /** Lado hacia el que apartarse del compañero más pegado, visto desde el jugador; 0 si hay sitio. */
+  private getCrowdSide(enemy: Enemy, center: Vector3): number {
+    if (!enemy.isEngaged) return 0;
+    const getAngle = ({ position }: Enemy): number => Math.atan2(position.x - center.x, position.z - center.z);
+    const own = getAngle(enemy);
+    let nearest = (GameConfig.enemy.spreadDegrees * Math.PI) / 180;
+    let side = 0;
+    for (const other of this.enemies) {
+      if (other === enemy || !other.isEngaged) continue;
+      const difference = getAngle(other) - own;
+      const gap = Math.atan2(Math.sin(difference), Math.cos(difference));
+      if (Math.abs(gap) >= nearest) continue;
+      nearest = Math.abs(gap);
+      side = gap >= 0 ? 1 : -1;
+    }
+    return side;
   }
 
   /** Enemigo que combate más cerca de un punto, o null. */
@@ -88,6 +115,7 @@ export class EnemySystem {
   /** Al descansar o morir, todos vuelven a su sitio. */
   public respawnAll(): void {
     for (const enemy of this.enemies) enemy.respawn();
+    this.turnDelay = 0;
     this.effects.clear();
   }
 }

@@ -405,11 +405,13 @@ export const createLanding = (stance: Pose): readonly ClipKey[] => {
 /** Por identificador del ataque. Con varias opciones, se alternan al encadenar. */
 export const ATTACK_CLIPS: Readonly<Record<string, readonly StrikeClip[]>> = {
   greatsword_light: [GREATSWORD_LIGHT, GREATSWORD_BACKHAND],
+  greatsword_dash: [GREATSWORD_LIGHT],
   greatsword_heavy: [GREATSWORD_HEAVY],
   greatsword_ultimate: [GREATSWORD_ULTIMATE],
   rapier_thrust: [RAPIER_THRUST],
   rapier_cut: [RAPIER_CUT],
   rapier_finisher: [RAPIER_FINISHER],
+  rapier_dash: [RAPIER_LUNGE],
   rapier_lunge: [RAPIER_LUNGE],
   rapier_ultimate: [createKatanaDance()],
   spell_projectile: [WAND_PROJECTILE, WAND_PROJECTILE_BACK],

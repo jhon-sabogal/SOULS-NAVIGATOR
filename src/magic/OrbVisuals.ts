@@ -12,18 +12,26 @@ export interface OrbStyle {
   size: number;
   /** Motas por segundo que va dejando cada uno. */
   sparks: number;
+  /** Una cuchilla que vuela de punta, en vez de un cristal que gira. */
+  isBlade?: boolean;
 }
 
 /** Metros de vuelo en que se junta con su trayectoria real, si se vio salir de otro sitio. */
 const MERGE_DISTANCE = 3;
-/** Largo de la cola, en diámetros. */
-const TAIL_LENGTH = 5;
+/** Halo y cola, en diámetros. */
+const SHAPES = {
+  orb: { halo: 3.1, tailWidth: 1.15, tailLength: 5 },
+  blade: { halo: 1.9, tailWidth: 0.34, tailLength: 4 },
+};
+/** Vueltas de la cuchilla sobre sí misma, en radianes por segundo. */
+const BLADE_SPIN = 16;
 
 /** Uno de los proyectiles: centro que gira, halo y una cola hacia el lugar de donde viene. */
 export class OrbVisual {
   private readonly root: TransformNode;
   private readonly offset = new Vector3();
   private readonly start = new Vector3();
+  private readonly shape: (typeof SHAPES)[keyof typeof SHAPES];
   private age = 0;
 
   constructor(
@@ -31,10 +39,12 @@ export class OrbVisual {
     private readonly tail: Mesh,
     halo: Mesh,
     private readonly size: number,
+    private readonly isBlade: boolean,
   ) {
+    this.shape = SHAPES[isBlade ? "blade" : "orb"];
     this.root = new TransformNode(`${core.name}Root`, core.getScene());
     for (const mesh of [core, tail, halo]) mesh.parent = this.root;
-    halo.scaling.setAll(size * 3.1);
+    halo.scaling.setAll(size * this.shape.halo);
     this.root.setEnabled(false);
   }
 
@@ -56,9 +66,19 @@ export class OrbVisual {
     this.root.setEnabled(true);
   }
 
+  /** Suspendido en el aire, apuntando a donde irá. `charge` pasa de 0 a 1 justo antes de salir. */
+  public hover(dt: number, position: Vector3, direction: Vector3, charge: number): void {
+    const { root, core, size } = this;
+    this.age += dt;
+    this.offset.setAll(0);
+    this.start.copyFrom(position);
+    root.position.copyFrom(position).addInPlaceFromFloats(0, 0.06 * Math.sin(this.age * 4 + position.x), 0);
+    core.rotation.set(getPitch(direction), Math.atan2(direction.x, direction.z), 0);
+    core.scaling.setAll(size * Math.min(1, this.age * 4) * (1 + 0.7 * charge));
+  }
+
   public move(dt: number, position: Vector3, direction: Vector3): void {
-    const { root, core, tail, size, offset } = this;
-    const { x, y, z } = direction;
+    const { root, core, tail, size, offset, shape } = this;
     this.age += dt;
     // Espera en la punta a que el vuelo real la alcance: si no, se le vería retroceder.
     const travelled = Vector3.Distance(position, this.start);
@@ -68,12 +88,18 @@ export class OrbVisual {
       .copyFrom(position)
       .addInPlace(direction.scale(Math.max(0, ahead - travelled)))
       .addInPlace(offset.subtract(direction.scale(ahead)).scaleInPlace(apart));
-    core.rotation.y += dt * 9;
-    core.rotation.x += dt * 5;
-    const pulse = Math.min(1, 0.55 + this.age * 5) * (1 + 0.14 * Math.sin(this.age * 38));
-    core.scaling.setAll(size * pulse);
-    tail.rotation.set(-Math.asin(Math.max(-1, Math.min(1, y))), Math.atan2(x, z), 0);
-    tail.scaling.set(size * 1.15, size * 1.15, Math.max(0.001, Math.min(travelled - ahead, size * TAIL_LENGTH)));
+    tail.rotation.set(getPitch(direction), Math.atan2(direction.x, direction.z), 0);
+    if (this.isBlade) {
+      core.rotation.copyFrom(tail.rotation);
+      core.rotation.z = this.age * BLADE_SPIN;
+    } else {
+      core.rotation.y += dt * 9;
+      core.rotation.x += dt * 5;
+    }
+    const pulse = this.isBlade ? 1 : 1 + 0.14 * Math.sin(this.age * 38);
+    core.scaling.setAll(size * Math.min(1, 0.55 + this.age * 5) * pulse);
+    const length = Math.max(0.001, Math.min(travelled - ahead, size * shape.tailLength));
+    tail.scaling.set(size * shape.tailWidth, size * shape.tailWidth, length);
   }
 
   public hide(): void {
@@ -94,8 +120,13 @@ export class OrbVisuals {
     private readonly style: OrbStyle,
     count: number,
   ) {
-    const { core, glow, size } = style;
+    const { core, glow, size, isBlade = false } = style;
     const coreMesh = MeshBuilder.CreatePolyhedron(`${name}Core`, { type: 1, size: 0.42 }, scene);
+    if (isBlade) {
+      // Una hoja de rombo, larga hacia +Z.
+      coreMesh.scaling.set(0.32, 0.12, 1.5);
+      coreMesh.bakeCurrentTransformIntoVertices();
+    }
     coreMesh.material = createEnergyMaterial(`${name}CoreMat`, scene);
     (coreMesh.material as StandardMaterial).emissiveColor.copyFrom(core);
 
@@ -124,7 +155,7 @@ export class OrbVisuals {
       clone.setEnabled(true);
       return clone;
     };
-    this.orbs = Array.from({ length: count }, (_, i) => new OrbVisual(copy(coreMesh, i), copy(tail, i), copy(halo, i), size));
+    this.orbs = Array.from({ length: count }, (_, i) => new OrbVisual(copy(coreMesh, i), copy(tail, i), copy(halo, i), size, isBlade));
 
     this.sparks = new ParticleSystem(`${name}Sparks`, 220, scene);
     this.sparks.particleTexture = dot;
@@ -162,6 +193,11 @@ export class OrbVisuals {
     for (const orb of this.orbs) if (orb.isVisible) this.visible.push(orb);
     this.sparks.emitRate = this.visible.length * this.style.sparks;
   }
+}
+
+/** Inclinación con la que algo que mira a +Z apunta en una dirección de longitud 1. */
+function getPitch({ y }: Vector3): number {
+  return -Math.asin(Math.max(-1, Math.min(1, y)));
 }
 
 /** Cono de 1 m hacia -Z que se desvanece hacia la punta. */

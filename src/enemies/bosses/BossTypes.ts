@@ -1,14 +1,18 @@
 import type { Pose, StrikeClip } from "@/characters/Pose";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { SectorId } from "@/world/island/IslandLayout";
+import type { PatternRule } from "../PatternPicker";
 import type { KnightStates } from "./KnightStates";
 
 export type BossId = "swiftKnight" | "colossalKnight";
 
 export type BossPhase = 1 | 2;
 
-/** Aterrizar de un salto, clavar el arma en el suelo, golpearlo de plano, pisarlo, hundirlo de un pisotón o partirlo. */
-export type BossImpact = "landing" | "blade" | "pound" | "stomp" | "quake" | "cataclysm";
+/**
+ * Aterrizar de un salto, clavar el arma en el suelo, golpearlo de plano, pisarlo, abrirlo en una grieta que
+ * avanza, hundirlo de un pisotón o partirlo.
+ */
+export type BossImpact = "landing" | "blade" | "pound" | "stomp" | "rift" | "quake" | "cataclysm";
 
 /** Un golpe con su animación y cómo se mueve el jefe mientras lo da. */
 export interface BossStrike {
@@ -21,11 +25,13 @@ export interface BossStrike {
   lockAt: number;
   /**
    * Metros que avanza como mucho, y en qué tramo: de 0 a 1 es la preparación y de 1 a 2, el golpe.
-   * Se detiene antes de pisar al jugador, salvo que lo atraviese.
+   * Se detiene antes de pisar al jugador, salvo que lo atraviese. En negativo, retrocede.
    */
   advance?: { distance: number; from: number; to: number; passesThrough?: boolean };
   /** Altura del salto; vuela durante el mismo tramo que el avance. */
   leapHeight?: number;
+  /** Parte del vuelo (0 a 1) que se queda suspendido en lo alto antes de lanzarse en picado. */
+  leapHang?: number;
   /** Enlaza con otro golpe: no vuelve a la guardia. */
   isLink?: boolean;
   /** Golpea con la pierna derecha, no con el arma. */
@@ -58,17 +64,16 @@ export interface BossManeuver {
 export type BossStep = (BossStrike | BossManeuver) & { onlyWithin?: number };
 
 /** Secuencia de golpes y desplazamientos que siempre se ejecuta igual. */
-export interface BossPattern {
-  id: string;
+export interface BossPattern extends PatternRule {
   steps: readonly BossStep[];
   phases: readonly BossPhase[];
-  /** Distancias al jugador entre las que se puede elegir. */
-  minDistance: number;
-  maxDistance: number;
-  /** Desvío máximo del jugador respecto al frente, en grados; 60 si se omite. */
-  maxAngle?: number;
-  /** Probabilidad relativa frente a los demás patrones disponibles. */
-  weight: number;
+  /** Con él castiga a quien se cura, sin esperar a que termine su pausa. */
+  isPunish?: boolean;
+}
+
+/** Lo que tarda en contestar a algo que hace el jugador y cada cuánto puede hacerlo. */
+export interface BossReflex {
+  reactionSeconds: number;
   cooldownSeconds: number;
 }
 
@@ -107,8 +112,16 @@ export interface BossDefinition {
   awakenSeconds: number;
   transitionSeconds: number;
   deathSeconds: number;
-  /** Se aparta si lo atacan sin que haya una apertura clara. */
-  retreat?: { step: BossManeuver; triggerDistance: number; reactionSeconds: number; cooldownSeconds: number };
+  /** Si a mitad de una combinación el jugador se aleja más que esto, corre tras él y la continúa. */
+  chase: { step: BossManeuver; beyond: number };
+  /** Se lanza a por quien bebe o se cura. */
+  punish: BossReflex;
+  /** Se aparta si lo atacan sin que haya una apertura clara, y contesta. */
+  retreat?: BossReflex & { step: BossManeuver; triggerDistance: number; counter: readonly BossStep[] };
+  /** Da un paso lateral ante un hechizo lanzado desde más lejos que `minDistance`. */
+  evade?: BossReflex & { step: BossManeuver; minDistance: number };
+  /** Cómo se recoloca al terminar una combinación, por turno; con null se queda donde está. */
+  reposition?: readonly (BossManeuver | null)[];
   /** Golpe con el que se gira contra quien lleva demasiado tiempo a su espalda. */
   rearGuard?: { step: BossStrike; afterSeconds: number; angleDegrees: number; maxDistance: number };
   /** Desde que empieza un especial, tiempo en que no elige ningún otro. */

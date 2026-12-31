@@ -6,7 +6,7 @@ import type { ClipKey } from "@/characters/Pose";
 import { AttackRunner } from "@/combat/AttackRunner";
 import { BurnStatus } from "@/combat/BurnStatus";
 import { HealthSystem } from "@/combat/HealthSystem";
-import type { Opponent } from "@/combat/Opponent";
+import type { Opponent, PlayerView } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { randomBetween } from "@/core/MathUtils";
@@ -15,6 +15,7 @@ import { BossAI, isSpecial, scaleStep } from "./BossAI";
 import { BossEffects } from "./BossEffects";
 import type { BossDefinition, BossImpact, BossManeuver, BossPhase, BossStep, BossStrike } from "./BossTypes";
 import { createKnightModel, KNIGHT_PROPORTIONS, type KnightModel } from "./KnightModels";
+import { Reflex } from "./Reflex";
 
 /**
  * - `dormant`: espera en su arena.
@@ -35,13 +36,6 @@ export type BossSignal =
 
 export type BossSignalHandler = (boss: Boss, signal: BossSignal, position: Vector3) => void;
 
-export interface BossContext {
-  /** null si no hay a quién atacar. */
-  playerPosition: Vector3 | null;
-  /** El jugador está empezando un golpe. */
-  isPlayerAttacking: boolean;
-}
-
 interface ActiveManeuver {
   step: BossManeuver;
   elapsed: number;
@@ -51,7 +45,7 @@ interface ActiveManeuver {
 
 const STRIDES = {
   swiftKnight: { length: 0.2, lift: 0.07, runLift: 0.15, maxCadence: 2.7, sway: 1.5 },
-  colossalKnight: { length: 0.13, lift: 0.07, maxCadence: 1.35, sway: 3 },
+  colossalKnight: { length: 0.15, lift: 0.075, maxCadence: 1.5, sway: 3 },
 };
 
 /** Momento de la transición en que estalla la energía. */
@@ -59,6 +53,12 @@ const BURST_AT = { swiftKnight: 0.55, colossalKnight: 0.51 };
 const COLLAPSE_AT = { swiftKnight: 0.8, colossalKnight: 0.84 };
 /** Hueco que deja entre su cuerpo y el del jugador al avanzar. */
 const ADVANCE_GAP = 0.25;
+/** Parte del camino que ya ha hecho un salto en picado al quedarse suspendido. */
+const HANG_TRAVEL = 0.3;
+/** Al rondar demasiado cerca, metros por segundo a los que se separa. */
+const BACK_OFF_SPEED = 1.8;
+/** Segundos que ronda hacia un lado antes de cambiar. */
+const STRAFE_SECONDS = { min: 0.5, max: 1.4 };
 /** Tras un aturdimiento, tiempo en que no se le puede volver a aturdir. */
 const STUN_RESISTANCE_SECONDS = 10;
 const CORPSE_SECONDS = 3;
@@ -72,8 +72,8 @@ const VANISH_SECONDS = 1.6;
 const SHADOW_DISTANCE = 3.8;
 const SHADOW_FADE_SECONDS = 0.14;
 const ACTIVE_DISTANCE = 110;
-/** El ataque especial no sale nada más cambiar de fase. */
-const FIRST_SPECIAL_DELAY = 7;
+/** Los especiales no salen nada más empezar el combate ni al cambiar de fase. */
+const FIRST_SPECIAL_DELAY = 8;
 
 /**
  * Jefe: un caballero vacío con dos fases, que elige patrones aprendibles y cuyos golpes normales se
@@ -116,15 +116,21 @@ export class Boss implements Opponent {
   private stunTime = 0;
   private stunResistance = 0;
   private hitFlashTime = 0;
-  private retreatCooldown = 0;
-  private reactionTime = 0;
+  private readonly reflexes: { punish: Reflex; retreat: Reflex | null; evade: Reflex | null };
   /** Cuánto lleva el jugador a su espalda. */
   private rearTime = 0;
   private breathTime = 0;
   private strafeTime = 0;
   private strafeSide: 1 | -1 = 1;
   private actionCount = 0;
-  private jumpHeight = 0;
+  /** Golpes que lleva de la combinación en curso. */
+  private comboLength = 0;
+  /** Acaba de correr tras el jugador para no cortar la combinación. */
+  private hasChased = false;
+  private repositionCount = 0;
+  /** Altura a la que está del suelo, y velocidad con que cae si lo interrumpen en el aire. */
+  private altitude = 0;
+  private fallSpeed = 0;
   /** Ha terminado de golpear y aún no ha dejado un respiro. */
   private needsRest = false;
   /** Va a retomar la combinación que interrumpió un parry. */
@@ -143,8 +149,13 @@ export class Boss implements Opponent {
     private readonly homeFacing: number,
     private readonly onSignal: BossSignalHandler,
   ) {
-    const { id, height, maxHealth, stances } = definition;
+    const { id, height, maxHealth, stances, punish, retreat, evade } = definition;
     this.id = id;
+    this.reflexes = {
+      punish: new Reflex(punish),
+      retreat: retreat ? new Reflex(retreat) : null,
+      evade: evade ? new Reflex(evade) : null,
+    };
     this.health = new HealthSystem(maxHealth);
     this.position = home.clone();
     this.previousPosition = home.clone();
@@ -166,7 +177,7 @@ export class Boss implements Opponent {
       stances[1],
       STRIDES[id],
       (side) => this.signal("footstep", this.rig.bones[`foot${side}`].getAbsolutePosition()),
-      (x, z) => (this.jumpHeight > 0 ? 0 : this.footing.getGround(x, z)),
+      (x, z) => (this.altitude > 0 ? 0 : this.footing.getGround(x, z)),
     );
     this.effects = new BossEffects(scene, this.definition, this.rig, this.visual);
     this.reset();
@@ -182,8 +193,12 @@ export class Boss implements Opponent {
   }
 
   public get weaponTip(): Vector3 {
-    const { weapon } = this.rig.bones;
-    return Vector3.TransformCoordinates(new Vector3(0, 0, this.visual.blade.to), weapon.computeWorldMatrix(true));
+    const { bones, proportions } = this.rig;
+    // Las cuchillas las lanza con la mano libre.
+    const [bone, tip] = this.strike?.attack.orbSpeed
+      ? [bones.forearmL, new Vector3(0, -proportions.forearm * this.height, 0)]
+      : [bones.weapon, new Vector3(0, 0, this.visual.blade.to)];
+    return Vector3.TransformCoordinates(tip, bone.computeWorldMatrix(true));
   }
 
   public get height(): number {
@@ -255,32 +270,33 @@ export class Boss implements Opponent {
     await this.effects.prepare();
   }
 
-  public update(dt: number, context: BossContext, viewer: Vector3): void {
+  public update(dt: number, player: PlayerView): void {
     if (dt <= 0) return;
-    const isNear = Vector3.Distance(viewer, this.home) < ACTIVE_DISTANCE;
+    const isNear = Vector3.Distance(player.position, this.home) < ACTIVE_DISTANCE;
     this.body.setEnabled(isNear);
     if (!isNear) return;
 
     this.previousPosition.copyFrom(this.position);
     this.stateTime += dt;
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
-    this.jumpHeight = 0;
+    this.fall(dt);
     switch (this.currentMode) {
       case "dormant":
-        if (context.playerPosition && this.getDistance(context.playerPosition) < this.definition.awakenDistance) {
+        if (player.isAlive && this.getDistance(player.position) < this.definition.awakenDistance) {
           this.awaken();
         }
         break;
       case "awakening":
-        if (context.playerPosition) this.turnTowards(context.playerPosition, 2.5 * dt);
+        if (player.isAlive) this.turnTowards(player.position, 2.5 * dt);
         if (this.stateTime >= this.definition.awakenSeconds) {
           this.enter("fighting");
+          this.delaySpecials();
           this.signal("fight");
         }
         break;
       case "fighting":
       case "triumph":
-        this.updateFight(dt, context);
+        this.updateFight(dt, player);
         break;
       case "transition":
         this.updateTransition(dt);
@@ -339,12 +355,13 @@ export class Boss implements Opponent {
 
   // --- Combate ---------------------------------------------------------------------------------
 
-  private updateFight(dt: number, { playerPosition, isPlayerAttacking }: BossContext): void {
+  private updateFight(dt: number, player: PlayerView): void {
+    const playerPosition = player.isAlive ? player.position : null;
     this.ai.update(dt);
     this.vulnerableTime = Math.max(0, this.vulnerableTime - dt);
     this.stunTime = Math.max(0, this.stunTime - dt);
     this.stunResistance = Math.max(0, this.stunResistance - dt);
-    this.retreatCooldown = Math.max(0, this.retreatCooldown - dt);
+    for (const reflex of Object.values(this.reflexes)) reflex?.update(dt);
 
     if (this.currentPhase === 1 && this.health.current <= this.health.max / 2 && playerPosition) {
       this.interrupt();
@@ -389,9 +406,11 @@ export class Boss implements Opponent {
     if (this.needsRest) {
       this.needsRest = false;
       this.ai.rest(this.currentPhase);
+      this.reposition(playerPosition);
+      if (this.maneuver) return;
     }
     this.breathe(dt);
-    this.moveFreely(dt, playerPosition, isPlayerAttacking);
+    this.moveFreely(dt, playerPosition, player);
   }
 
   /** Cuenta el tiempo que el jugador pasa detrás; al volver a tenerlo delante, lo va olvidando. */
@@ -414,20 +433,66 @@ export class Boss implements Opponent {
   /** Continúa el patrón; los pasos que ya no tienen sentido lo dan por terminado. */
   private startNextStep(playerPosition: Vector3): void {
     const { isResuming } = this;
+    const { movement, chase, minResumeWindup } = this.definition;
     this.isResuming = false;
     const step = this.queue.shift();
-    const { onlyWithin = isResuming ? this.definition.movement.run : Infinity } = step ?? {};
-    if (!step || this.getDistance(playerPosition) > onlyWithin) {
+    const distance = this.getDistance(playerPosition);
+    const { onlyWithin = isResuming ? movement.run : Infinity } = step ?? {};
+    if (!step || distance > onlyWithin) {
       this.queue = [];
       return;
     }
-    if (step.kind === "strike") this.startStrike(step, isResuming ? this.definition.minResumeWindup : 0);
-    else this.startManeuver(step, playerPosition);
+    if (step.kind === "maneuver") {
+      this.startManeuver(step, playerPosition);
+    } else if (this.comboLength > 0 && !this.hasChased && distance > chase.beyond && canFollow(step)) {
+      // Alejarse no corta la combinación: primero lo alcanza y luego sigue por donde iba.
+      this.hasChased = true;
+      this.isResuming = isResuming;
+      this.queue.unshift(step);
+      this.startManeuver(chase.step, playerPosition);
+    } else {
+      this.startStrike(step, isResuming ? minResumeWindup : 0);
+    }
+  }
+
+  /** Empieza un patrón entero; devuelve false si ninguno encaja o aún no toca. */
+  private startPattern(playerPosition: Vector3, isPunishing: boolean): boolean {
+    const pattern = this.ai.choose({
+      phase: this.currentPhase,
+      distance: this.getDistance(playerPosition),
+      angle: this.getAngleTo(playerPosition),
+      isPunishing,
+    });
+    if (!pattern) return false;
+    this.startCombo(pattern.steps, playerPosition);
+    return true;
+  }
+
+  private startCombo(steps: readonly BossStep[], playerPosition: Vector3): void {
+    this.queue = [...steps];
+    this.comboLength = 0;
+    this.hasChased = false;
+    this.startNextStep(playerPosition);
+  }
+
+  /** Pasos que no vienen de un patrón: en la segunda fase cambian igual que los demás. */
+  private adapt(steps: readonly BossStep[]): readonly BossStep[] {
+    return this.currentPhase === 1 ? steps : steps.map((step) => scaleStep(step, this.definition.phaseTwo));
+  }
+
+  /** Al terminar una combinación cambia de sitio, siempre en el mismo orden. */
+  private reposition(playerPosition: Vector3): void {
+    const { reposition } = this.definition;
+    if (!reposition) return;
+    const step = reposition[this.repositionCount++ % reposition.length];
+    if (step) this.startManeuver(step, playerPosition);
   }
 
   /** Al retomar una combinación, la preparación dura al menos `minWindup`, para que dé tiempo a verla. */
   private startStrike(step: BossStrike, minWindup: number): void {
     this.actionCount++;
+    this.comboLength++;
+    this.hasChased = false;
     this.needsRest = true;
     this.strike = step;
     this.advanced = 0;
@@ -461,10 +526,12 @@ export class Boss implements Opponent {
       this.brake(dt);
       return;
     }
-    const progress = Math.min(1, Math.max(0, (time - advance.from) / (advance.to - advance.from)));
+    let progress = Math.min(1, Math.max(0, (time - advance.from) / (advance.to - advance.from)));
     if (strike.leapHeight) {
       if (progress > 0 && this.advanced === 0) this.signal("leap");
-      this.jumpHeight = Math.sin(progress * Math.PI) * strike.leapHeight;
+      const flight = getFlight(progress, strike.leapHang ?? 0);
+      this.altitude = flight.height * strike.leapHeight;
+      progress = flight.travelled;
     }
     const wanted = (progress - this.advanced) * advance.distance;
     this.advanced = progress;
@@ -542,42 +609,18 @@ export class Boss implements Opponent {
     return Math.min(1, Math.max(0, inside / SHADOW_FADE_SECONDS));
   }
 
-  /** Sin nada en marcha: guarda la distancia, estudia al jugador y elige el siguiente patrón. */
-  private moveFreely(dt: number, playerPosition: Vector3, isPlayerAttacking: boolean): void {
-    const { movement, retreat } = this.definition;
+  /** Sin nada en marcha: contesta al jugador, lo ronda y elige el siguiente patrón. */
+  private moveFreely(dt: number, playerPosition: Vector3, player: PlayerView): void {
+    const { movement, rearGuard } = this.definition;
     const distance = this.getDistance(playerPosition);
     this.turnTowards(playerPosition, movement.turnRate * dt);
-
-    if (retreat && isPlayerAttacking && distance < retreat.triggerDistance && this.retreatCooldown <= 0) {
-      this.reactionTime += dt;
-      if (this.reactionTime >= retreat.reactionSeconds) {
-        this.reactionTime = 0;
-        this.retreatCooldown = retreat.cooldownSeconds;
-        this.startManeuver(retreat.step, playerPosition);
-        return;
-      }
-    } else {
-      this.reactionTime = 0;
-    }
-
-    const { rearGuard } = this.definition;
+    if (this.react(dt, distance, playerPosition, player)) return;
     if (rearGuard && this.rearTime >= rearGuard.afterSeconds) {
       this.rearTime = 0;
-      this.queue = [this.currentPhase === 2 ? scaleStep(rearGuard.step, this.definition.phaseTwo) : rearGuard.step];
-      this.startNextStep(playerPosition);
+      this.startCombo(this.adapt([rearGuard.step]), playerPosition);
       return;
     }
-
-    const pattern = this.ai.choose({
-      phase: this.currentPhase,
-      distance,
-      angle: this.getAngleTo(playerPosition),
-    });
-    if (pattern) {
-      this.queue = [...pattern.steps];
-      this.startNextStep(playerPosition);
-      return;
-    }
+    if (this.startPattern(playerPosition, false)) return;
 
     const boost = this.currentPhase === 2 ? this.definition.phaseTwo.speed : 1;
     const toPlayer = playerPosition.subtract(this.position);
@@ -589,13 +632,31 @@ export class Boss implements Opponent {
     else if (movement.strafeSpeed > 0) {
       this.strafeTime -= dt;
       if (this.strafeTime <= 0) {
-        this.strafeTime = 1.1 + Math.random() * 1.2;
+        this.strafeTime = randomBetween(STRAFE_SECONDS);
         this.strafeSide = this.strafeSide === 1 ? -1 : 1;
       }
       velocity.set(toPlayer.z, 0, -toPlayer.x).scaleInPlace(this.strafeSide * movement.strafeSpeed * boost);
-      if (distance < movement.near) velocity.subtractInPlace(toPlayer.scale(1.6));
+      if (distance < movement.near) velocity.subtractInPlace(toPlayer.scale(BACK_OFF_SPEED));
     }
     this.move(dt, velocity, movement.acceleration);
+  }
+
+  /** Contesta a lo que hace el jugador: se aparta de un golpe, esquiva un hechizo o castiga una curación. */
+  private react(dt: number, distance: number, playerPosition: Vector3, { threat, isHealing }: PlayerView): boolean {
+    const { retreat, evade } = this.definition;
+    const { reflexes } = this;
+    if (retreat && reflexes.retreat?.watch(dt, threat > 0 && distance < retreat.triggerDistance)) {
+      this.comboLength = 0;
+      this.queue = [...this.adapt(retreat.counter)];
+      this.startManeuver(retreat.step, playerPosition);
+      return true;
+    }
+    if (evade && reflexes.evade?.watch(dt, distance > evade.minDistance && threat >= distance)) {
+      this.ai.hurry();
+      this.startManeuver(evade.step, playerPosition);
+      return true;
+    }
+    return reflexes.punish.watch(dt, isHealing) && this.startPattern(playerPosition, true);
   }
 
   /** Corta el golpe o el movimiento en curso; lo pendiente de la combinación se conserva. */
@@ -603,7 +664,6 @@ export class Boss implements Opponent {
     this.attack.cancel();
     this.strike = null;
     this.maneuver = null;
-    this.reactionTime = 0;
     this.actionCount++;
   }
 
@@ -621,11 +681,15 @@ export class Boss implements Opponent {
     if (progress < 1) return;
     this.health.minimum = 0;
     this.ai.reset();
+    this.delaySpecials();
+    this.enter("fighting");
+    this.signal("phaseTwo");
+  }
+
+  private delaySpecials(): void {
     for (const pattern of this.definition.patterns) {
       if (isSpecial(pattern)) this.ai.delay(pattern.id, FIRST_SPECIAL_DELAY);
     }
-    this.enter("fighting");
-    this.signal("phaseTwo");
   }
 
   private updateDeath(): void {
@@ -684,14 +748,17 @@ export class Boss implements Opponent {
     this.stunTime = 0;
     this.stunResistance = 0;
     this.hitFlashTime = 0;
-    this.retreatCooldown = 0;
+    for (const reflex of Object.values(this.reflexes)) reflex?.reset();
+    this.comboLength = 0;
+    this.hasChased = false;
+    this.repositionCount = 0;
     this.rearTime = 0;
     this.needsRest = false;
     this.isResuming = false;
     this.hasBurst = false;
     this.hasDropped = false;
     this.hasCollapsed = false;
-    this.jumpHeight = 0;
+    this.altitude = 0;
     this.position.copyFrom(this.home);
     this.previousPosition.copyFrom(this.home);
     this.body.rotation.set(0, this.homeFacing, 0);
@@ -754,6 +821,16 @@ export class Boss implements Opponent {
     this.position.z = this.home.z + (dz / distance) * limit;
   }
 
+  /** Los saltos marcan su propia altura; si algo los corta en el aire, cae en vez de aparecer en el suelo. */
+  private fall(dt: number): void {
+    if (this.strike?.leapHeight || this.altitude <= 0) {
+      this.fallSpeed = 0;
+      return;
+    }
+    this.fallSpeed += GameConfig.physics.gravity * dt;
+    this.altitude = Math.max(0, this.altitude - this.fallSpeed * dt);
+  }
+
   private brake(dt: number): void {
     this.move(dt, Vector3.ZeroReadOnly, Infinity);
   }
@@ -778,9 +855,7 @@ export class Boss implements Opponent {
   private present(dt: number): void {
     this.syncPosition();
     if (this.currentMode !== "defeated") {
-      const isRushing = this.maneuver?.step.move === "rush";
-      const isPlanted = this.strike !== null || (this.maneuver !== null && !isRushing);
-      const gait = this.footing.measure(dt, isPlanted);
+      const gait = this.footing.measure(dt, !this.isWalking);
       this.animator.update(dt, this.getMotion(), gait);
       if (this.hasDropped) this.rig.updateDroppedWeapon(dt);
       this.visual.cape.update(dt, gait.forward, gait.sideways);
@@ -801,6 +876,13 @@ export class Boss implements Opponent {
       position: this.position,
       facing: this.facing,
     });
+  }
+
+  /** Los pies dan pasos: sin hacer nada, a la carrera o al entrar con un golpe que aún prepara. */
+  private get isWalking(): boolean {
+    const { strike, maneuver, attack } = this;
+    if (maneuver) return maneuver.step.move === "rush";
+    return !strike || (attack.phase === "windup" && !strike.leapHeight && !strike.isKick);
   }
 
   private getStateProgress(): number {
@@ -861,13 +943,14 @@ export class Boss implements Opponent {
   private syncPosition(): void {
     this.body.position.copyFrom(this.position);
     this.body.position.y += this.height / 2;
-    this.model.position.y = this.jumpHeight - this.height / 2;
+    this.model.position.y = this.altitude - this.height / 2;
   }
 
   /** Punto del suelo donde golpea. */
   private getImpactPoint({ attack: { area, range }, impact }: BossStrike): Vector3 {
     let forward = 0;
     if (area?.shape === "wave") forward = area.forward;
+    else if (area?.shape === "rift") forward = area.from;
     else if (impact === "blade") forward = range * 0.85;
     else if (impact === "landing") forward = 1.2;
     return this.position.add(new Vector3(Math.sin(this.facing) * forward, 0, Math.cos(this.facing) * forward));
@@ -877,4 +960,22 @@ export class Boss implements Opponent {
     this.effects.onSignal(signal, position);
     this.onSignal(this, signal, position);
   }
+}
+
+/** Tiene sentido correr tras el jugador para dar este golpe: ni llega solo ni es un especial. */
+function canFollow({ attack, leapHeight }: BossStrike): boolean {
+  return attack.isParryable && !attack.orbSpeed && !leapHeight;
+}
+
+/** Altura y camino recorrido (de 0 a 1) en un momento del salto. Con `hang` se detiene arriba y cae en picado. */
+function getFlight(progress: number, hang: number): { height: number; travelled: number } {
+  if (hang <= 0) return { height: Math.sin(progress * Math.PI), travelled: progress };
+  const top = (1 - hang) / 2;
+  const dive = top + hang;
+  if (progress < top) {
+    const rise = progress / top;
+    return { height: Math.sin((rise * Math.PI) / 2), travelled: HANG_TRAVEL * rise };
+  }
+  const drop = Math.max(0, (progress - dive) / (1 - dive));
+  return { height: 1 - drop * drop, travelled: HANG_TRAVEL + (1 - HANG_TRAVEL) * drop };
 }

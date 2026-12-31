@@ -20,6 +20,7 @@ const SHARED_SOUNDS: Partial<Record<BossSignal, SoundName>> = {
   blade: "groundHit",
   pound: "groundHit",
   stomp: "groundHit",
+  rift: "rift",
   quake: "quake",
   cataclysm: "cataclysm",
   releaseSpecial: "pierceRelease",
@@ -44,7 +45,7 @@ export class BossFeedback {
     const { audio, vfx } = this;
     const { feedback } = GameConfig;
     const voice = VOICES[boss.definition.id];
-    const sound = SHARED_SOUNDS[signal];
+    const sound = signal === "leap" && boss.isMassive ? "colossalLeap" : SHARED_SOUNDS[signal];
     if (sound) audio.play(sound, { position, power: boss.isMassive ? 1 : 0 });
 
     switch (signal) {
@@ -70,6 +71,7 @@ export class BossFeedback {
       case "blade":
       case "pound":
       case "stomp":
+      case "rift":
         this.shakeNear(position, feedback.bossSlam);
         break;
       case "spent":
@@ -110,6 +112,11 @@ export class BossFeedback {
   private playWindup({ currentStrike, attack, isMassive }: Boss, position: Vector3): void {
     if (!currentStrike) return;
     const options = { position, seconds: attack.current?.windupSeconds };
+    const { orbSpeed, orbHover } = currentStrike.attack;
+    if (orbSpeed) {
+      this.audio.play(orbHover ? "bladesRise" : "knifeReady", options);
+      return;
+    }
     if (isMassive && currentStrike.tempo === "late") this.audio.play("greatHold", options);
     else if (isMassive && currentStrike.tempo === "quick") this.audio.play("greatSnatch", options);
     else if (isMassive) this.audio.play(currentStrike.impact ? "greatLift" : "greatDrag", options);
@@ -120,6 +127,12 @@ export class BossFeedback {
   private playSwing({ currentStrike, isMassive }: Boss, position: Vector3): void {
     // El pisotón no mueve el arma: ya suena al caer.
     if (!currentStrike || (isMassive && currentStrike.isKick)) return;
+    const { orbSpeed, orbHover } = currentStrike.attack;
+    if (orbSpeed) {
+      // Las suspendidas suenan al salir, una a una.
+      if (!orbHover) this.audio.play("swiftThrow", { position });
+      return;
+    }
     if (isMassive) this.audio.play("colossalSwing", { position });
     else if (currentStrike.isKick) this.audio.play("swiftKick", { position });
     else this.audio.play(currentStrike.attack.isThrust ? "swiftThrust" : "swiftCut", { position });

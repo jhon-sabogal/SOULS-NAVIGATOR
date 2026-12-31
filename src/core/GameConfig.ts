@@ -71,8 +71,8 @@ export const GameConfig = {
   player: {
     maxHealth: 100,
     maxStamina: 100,
-    staminaRegenRate: 25,
-    staminaRegenDelay: 0.7,
+    staminaRegenRate: 30,
+    staminaRegenDelay: 0.6,
     /** Correr solo cansa en combate; por segundo, y lo que tarda en empezar a recuperarse al parar. */
     staminaRunCost: 10,
     staminaRunRegenDelay: 0.35,
@@ -99,25 +99,36 @@ export const GameConfig = {
     parryStaminaCost: 12,
     vulnerableSeconds: 1.8,
     vulnerableDamageMultiplier: 2,
-    playerStaggerSeconds: 0.4,
+    playerStaggerSeconds: 0.36,
     hitFlashSeconds: 0.1,
-    inputBufferSeconds: 0.25,
-    parryMoveMultiplier: 0.3,
+    /** Lo pedido mientras se está ocupado se recuerda este tiempo y sale en cuanto se puede. */
+    inputBufferSeconds: 0.55,
+    parryMoveMultiplier: 0.45,
     maxHitHeightDifference: 1.5,
-    /** Avance de la recuperación (0 a 1) a partir del cual se puede encadenar otra acción. */
-    recoveryCancelRatio: 0.55,
+    /** Avance de la recuperación (0 a 1) a partir del cual se puede encadenar otro golpe. */
+    recoveryCancelRatio: 0.5,
+    /** Rodar y parar mandan: cortan la recuperación mucho antes, y también el principio de la preparación. */
+    evadeCancelRatio: 0.12,
+    feintRatio: 0.55,
+    /** Parte del aturdimiento, y de la recuperación de un parry fallido, tras la que ya se puede rodar. */
+    staggerEscapeRatio: 0.55,
+    parryEscapeRatio: 0.35,
     /** Tiempo tras un ataque normal en el que el siguiente continúa el combo. */
-    comboResetSeconds: 0.5,
+    comboResetSeconds: 0.7,
+    /** Sin objetivo fijado, el golpe busca a quien esté a menos de estos metros y grados. */
+    swingAssist: { distance: 4.2, angleDegrees: 70 },
+    /** Metros por segundo con que un golpe empuja al jugador. */
+    playerPush: { light: 5.5, heavy: 10 },
     impactHeight: 1.15,
     wandParryDamageLeakRatio: 0.25,
   },
   dodge: {
-    staminaCost: 22,
+    staminaCost: 20,
     /** Avance de la esquiva (0 a 1) a partir del cual se puede encadenar otra acción. */
-    cancelRatio: 0.8,
+    cancelRatio: 0.72,
     /** Tiempos en segundos desde el inicio; entre ambos los golpes no alcanzan al jugador. */
-    roll: { seconds: 0.55, distance: 4, invulnerableFrom: 0.03, invulnerableUntil: 0.4 },
-    backstep: { seconds: 0.4, distance: 2.2, invulnerableFrom: 0.03, invulnerableUntil: 0.2 },
+    roll: { seconds: 0.52, distance: 4.2, invulnerableFrom: 0.02, invulnerableUntil: 0.38 },
+    backstep: { seconds: 0.38, distance: 2.4, invulnerableFrom: 0.02, invulnerableUntil: 0.22 },
   },
   progression: {
     /** Coste del nivel 2 y cuánto se multiplica en cada nivel. */
@@ -133,7 +144,7 @@ export const GameConfig = {
     max: 3,
     healAmount: 45,
     /** Factor de velocidad mientras se bebe. */
-    moveMultiplier: 0.35,
+    moveMultiplier: 0.45,
   },
   checkpoint: {
     reach: 2.4,
@@ -165,6 +176,11 @@ export const GameConfig = {
     reengageRatio: 0.6,
     homeTolerance: 0.4,
     firstAttackDelaySeconds: 0.4,
+    /** Lo que tarda en contestar tras rehacerse de un golpe o de un parry. */
+    counterDelaySeconds: 0.25,
+    /** Lo que dura el tambaleo al perder el equilibrio, y m/s que lo desplaza cada punto de fuerza. */
+    recoilSeconds: 0.55,
+    pushPerForce: 0.09,
     /** Factores sobre las distancias de detección, de abandono y de alejamiento. */
     behaviors: {
       hunt: { aggro: 1.35, lose: 1.3, leash: 1.4 },
@@ -173,9 +189,12 @@ export const GameConfig = {
     },
     /** Cuántos pueden atacar a la vez; el resto espera su turno. */
     maxAttackers: 2,
+    /** Entre que ataca uno y ataca el siguiente, para que sus golpes no coincidan. */
+    attackerGapSeconds: 1.1,
+    /** Rondan separados al menos estos grados alrededor del jugador. */
+    spreadDegrees: 65,
     /** Más lejos que esto no se simulan ni se dibujan. */
     activeDistance: 85,
-    retreatSpeedRatio: 0.75,
     /** Tiempo bloqueado por un obstáculo antes de rodearlo, y lo que dura el rodeo. */
     stuckSeconds: 0.25,
     sidestepSeconds: 0.7,

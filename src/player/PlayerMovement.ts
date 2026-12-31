@@ -10,10 +10,11 @@ export interface MovementInput {
   isRunning: boolean;
   /** 1 = velocidad normal; menos al atacar o hacer parry, 0 si no puede moverse. */
   speedMultiplier: number;
-  canTurn: boolean;
+  /** 1 = gira con normalidad; 0 si no puede girar. */
+  turnMultiplier: number;
   /** Sustituye al movimiento normal (esquiva o paso adelante de un golpe), en m/s. */
   forcedVelocity: Vector3 | null;
-  /** Punto al que mirar con lock-on, o null para mirar hacia donde se camina. */
+  /** Punto al que mirar, o null para mirar hacia donde se camina. */
   faceTarget: Vector3 | null;
 }
 
@@ -54,7 +55,7 @@ export class PlayerMovement {
   }
 
   private updateRotation(dt: number, input: MovementInput): void {
-    if (!input.canTurn) return;
+    if (input.turnMultiplier <= 0) return;
     let x = input.direction.x;
     let z = input.direction.z;
 
@@ -69,8 +70,13 @@ export class PlayerMovement {
     this.model.rotation.y = lerpAngle(
       this.model.rotation.y,
       Math.atan2(x, z),
-      damp(GameConfig.player.turnRate, dt),
+      damp(GameConfig.player.turnRate * input.turnMultiplier, dt),
     );
+  }
+
+  /** Un golpe recibido lo desplaza. */
+  public push(velocity: Vector3): void {
+    this.motor.push(velocity);
   }
 
   /** Punto en el que reaparecerá. */

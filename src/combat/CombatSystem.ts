@@ -1,24 +1,37 @@
 import { Vector3 } from "@babylonjs/core";
 import { GameConfig } from "@/core/GameConfig";
-import type { EnemyOrbs } from "@/enemies/EnemyOrbs";
+import { damp } from "@/core/MathUtils";
+import type { EnemyOrbs, OrbAim } from "@/enemies/EnemyOrbs";
 import type { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { SpellCaster } from "@/magic/SpellCaster";
 import type { Player } from "@/player/Player";
 import type { WeaponType } from "@/types";
+import type { CharacterBody } from "@/world/CollisionWorld";
 import type { AttackDefinition } from "./AttackTypes";
 import type { CombatEvent, CombatEventType } from "./CombatEvents";
 import { DamageSystem } from "./DamageSystem";
 import { isTargetInAttackArea } from "./HitDetection";
-import type { Opponent } from "./Opponent";
+import type { HitImpact, Opponent } from "./Opponent";
 
-const isMelee = (attack: AttackDefinition): boolean => 
+/** Más rápido que esto, el jugador no se ha movido: ha cambiado de sitio. */
+const MAX_TRACKED_SPEED = 40;
+
+const isMelee = (attack: AttackDefinition): boolean =>
   !attack.spell && !attack.usesPotion && !attack.orbSpeed;
+
+/** De un personaje a otro, en horizontal. */
+function getPushDirection({ position: from }: CharacterBody, { position: to }: CharacterBody): Vector3 {
+  return new Vector3(to.x - from.x, 0, to.z - from.z).normalize();
+}
 
 /** Resuelve los golpes entre el jugador y sus rivales y avisa de lo ocurrido mediante eventos. */
 export class CombatSystem {
   private readonly damage = new DamageSystem();
   private readonly spellCaster: SpellCaster;
   private castIndex = 0;
+  /** Dónde está el jugador y cómo se mueve, para los orbes que se le adelantan. */
+  private readonly aim: OrbAim;
+  private readonly lastPlayerPosition = Vector3.Zero();
 
   constructor(
     private readonly player: Player,
@@ -27,6 +40,7 @@ export class CombatSystem {
     private readonly orbs: EnemyOrbs,
     private readonly onEvent: (event: CombatEvent) => void,
   ) {
+    this.aim = { position: player.position, velocity: Vector3.Zero() };
     this.spellCaster = new SpellCaster(
       player,
       enemies,
@@ -38,6 +52,7 @@ export class CombatSystem {
 
   /** Llamar después de actualizar al jugador y a los enemigos. */
   public update(dt: number): void {
+    this.trackPlayer(dt);
     if (!this.player.stats.health.isDead) {
       this.announcePlayerActions();
       this.castSpells();
@@ -67,17 +82,28 @@ export class CombatSystem {
     this.orbs.clear();
   }
 
+  private trackPlayer(dt: number): void {
+    const { position } = this.player;
+    if (dt > 0) {
+      const velocity = position.subtract(this.lastPlayerPosition).scaleInPlace(1 / dt);
+      // Un cambio de sitio repentino no es movimiento.
+      if (velocity.length() > MAX_TRACKED_SPEED) velocity.setAll(0);
+      Vector3.LerpToRef(this.aim.velocity, velocity, damp(12, dt), this.aim.velocity);
+    }
+    this.lastPlayerPosition.copyFrom(position);
+  }
+
   private launchOrb(enemy: Opponent): void {
     const { current, newHits } = enemy.attack;
     if (!current?.orbSpeed || newHits === 0) return;
-    const position = this.orbs.launch(enemy, current, this.player.position);
+    const position = this.orbs.launch(enemy, current, this.aim);
     this.onEvent({ type: "spellCast", position, isHeavy: false, spell: "projectile", enemy });
   }
 
   private updateOrbs(dt: number): void {
     const { player } = this;
     const canBeHit = !player.stats.health.isDead && !player.combat.isInvulnerable;
-    for (const { enemy, attack, position } of this.orbs.update(dt, canBeHit ? player : null)) {
+    for (const { enemy, attack, position } of this.orbs.update(dt, canBeHit ? player : null, this.aim)) {
       // Dos orbes a la vez: el segundo no puede matar otra vez.
       if (!player.stats.health.isDead) this.resolveEnemyHit(enemy, attack, position);
     }
@@ -203,6 +229,7 @@ export class CombatSystem {
       isCritical ? GameConfig.combat.vulnerableDamageMultiplier : 1,
       weapon,
       isCharging,
+      { force: attack.force ?? 0, direction: getPushDirection(this.player, enemy) },
     );
     if (attack.stunSeconds && !enemy.health.isDead) enemy.stun(attack.stunSeconds);
     this.onEvent({ ...event, type: isCritical ? "enemyCriticalHit" : "enemyHit" });
@@ -216,6 +243,7 @@ export class CombatSystem {
     multiplier: number,
     weapon: WeaponType,
     chargesUltimate: boolean,
+    impact?: HitImpact,
   ): void {
     const { stats, combat } = this.player;
     const before = enemy.health.current;
@@ -225,7 +253,7 @@ export class CombatSystem {
       isParryable: true,
       sourceId: "player",
     });
-    enemy.onHit();
+    enemy.onHit(impact);
     // Cuenta la vida quitada de verdad, no lo que sobre del golpe final.
     const dealt = before - enemy.health.current;
     if (chargesUltimate && combat.ultimates[weapon].addDamage(dealt, combat.rhythm.multiplier)) {
@@ -237,9 +265,9 @@ export class CombatSystem {
     const { player } = this;
     const { current: attack, phase, activeSpan } = enemy.attack;
     if (player.stats.health.isDead || !attack || !isMelee(attack)) return;
-    // Las ondas también cuentan en el fotograma en que terminan, para llegar hasta el borde.
-    const isStriking =
-      phase === "active" || (attack.area?.shape === "wave" && activeSpan[1] > activeSpan[0]);
+    // Las ondas y grietas también cuentan en el fotograma en que terminan, para llegar hasta el borde.
+    const isSpreading = attack.area?.shape === "wave" || attack.area?.shape === "rift";
+    const isStriking = phase === "active" || (isSpreading && activeSpan[1] > activeSpan[0]);
     if (!isStriking) return;
     // No se registra como impacto: si la invulnerabilidad acaba antes que el golpe, aún alcanza.
     if (player.combat.isInvulnerable) return;
@@ -287,11 +315,12 @@ export class CombatSystem {
         this.emitAtPlayer("ultimateReady", { weapon: weapons.active.type });
       }
       // El bastón deja pasar daño: el parry podría ser mortal.
-      if (player.stats.health.isDead) player.onHit();
+      if (player.stats.health.isDead) player.onHit(Vector3.Zero());
     } else {
       this.damage.apply(player.stats.health, { ...hit, multiplier });
       rhythm.break();
-      player.onHit();
+      const { light, heavy } = GameConfig.combat.playerPush;
+      player.onHit(getPushDirection(enemy, player).scaleInPlace(event.isHeavy ? heavy : light));
       if (result === "unparryable") this.onEvent({ ...event, type: "unparryableHit" });
       else this.onEvent({ ...event, type: triedParry ? "parryFailed" : "playerHit" });
     }

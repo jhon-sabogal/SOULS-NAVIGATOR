@@ -108,7 +108,7 @@ export class GameSession {
     this.bossSystem = new BossSystem(scene, shadowGenerator, collision, bossFeedback.handle);
     this.opponents = [...this.enemySystem.enemies, ...this.bossSystem.bosses];
     this.projectiles = new ProjectileSystem(scene, collision, this.opponents);
-    this.orbs = new EnemyOrbs(scene, collision);
+    this.orbs = new EnemyOrbs(scene, collision, (position) => audio.play("bladeRelease", { position }));
     this.combat = new CombatSystem(
       this.player,
       this.opponents,
@@ -244,20 +244,24 @@ export class GameSession {
     );
     if (hasControl) this.requestActions();
 
+    const direction = cameraController.toWorldDirection(hasControl ? input.getMoveAxis() : NO_MOVE);
     player.update(dt, {
-      direction: cameraController.toWorldDirection(hasControl ? input.getMoveAxis() : NO_MOVE),
+      direction,
       isRunning: hasControl && input.isRunning(),
       isInCombat: this.isInCombat,
       isResting,
       faceTarget: lockTarget,
       aimDirection: cameraController.toWorldDirection({ x: 0, y: 1 }),
+      swingTarget: this.getLockedEnemy() ?? this.findSwingTarget(direction),
     });
     bossSystem.confine(player.position);
     bossSystem.clearCorpses(player.position, dt);
     // Los enemigos comunes no interrumpen el duelo con un jefe, la victoria ni el descanso.
     const isSafe = isResting || boss !== null || this.victory !== null || this.isCelebrating;
-    enemySystem.update(dt, player.position, !health.isDead && !isSafe);
-    bossSystem.update(dt, player.position, !health.isDead, player.combat.attack.phase === "windup");
+    const { threat, isHealing, isStaggered } = player.combat;
+    const view = { position: player.position, isAlive: !health.isDead, threat, isHealing, isStaggered };
+    enemySystem.update(dt, { ...view, isAlive: view.isAlive && !isSafe });
+    bossSystem.update(dt, view);
     this.combat.update(dt);
     this.updateWorld(dt, rawDelta, hasControl);
 
@@ -286,6 +290,28 @@ export class GameSession {
       this.player.position,
       targets.map(({ body }) => body),
     );
+  }
+
+  /** Sin objetivo fijado, los golpes buscan al rival más cercano hacia donde se apunta. */
+  private findSwingTarget(direction: Vector3): Opponent | null {
+    const { position, facing } = this.player;
+    const { distance: reach, angleDegrees } = GameConfig.combat.swingAssist;
+    const aim = direction.lengthSquared() > 0.01 ? Math.atan2(direction.x, direction.z) : facing;
+    let best: Opponent | null = null;
+    let bestScore = Infinity;
+    for (const enemy of this.opponents) {
+      if (enemy.health.isDead || !enemy.body.isEnabled()) continue;
+      const x = enemy.position.x - position.x;
+      const z = enemy.position.z - position.z;
+      const distance = Math.hypot(x, z) - enemy.radius;
+      const offset = Math.atan2(x, z) - aim;
+      const angle = Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset)));
+      const score = distance + angle * 1.5;
+      if (distance > reach || angle > (angleDegrees * Math.PI) / 180 || score >= bestScore) continue;
+      best = enemy;
+      bestScore = score;
+    }
+    return best;
   }
 
   private getLockedEnemy(): Opponent | null {

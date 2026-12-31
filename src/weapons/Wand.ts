@@ -12,7 +12,8 @@ export class Wand implements Weapon {
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1,
-    attackMoveMultiplier: 0.35,
+    attackMoveMultiplier: 0.6,
+    reachAssist: 0,
     parryDamageLeakRatio: GameConfig.combat.wandParryDamageLeakRatio,
   };
 

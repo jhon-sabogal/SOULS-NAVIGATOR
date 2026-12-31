@@ -153,6 +153,39 @@ export const BOSS_SOUNDS = {
       s.tone({ from: 130 * pitch, to: 60, seconds: 0.12, gain: 0.35, attack: 0.03 });
     },
   },
+  /** Cuchillas entre los dedos: tres tintineos que suben. */
+  knifeReady: {
+    reach: 60,
+    play: (s, { pitch }) => {
+      for (const [i, delay] of [0, 0.06, 0.12].entries()) {
+        s.ring((1900 + i * 430) * pitch, 0.13, 0.18, delay);
+        s.noise({ filter: "bandpass", from: 5200 * pitch, q: 6, seconds: 0.024, gain: 0.7, delay });
+      }
+    },
+  },
+  swiftThrow: {
+    reach: 60,
+    play: (s, { pitch }) => {
+      s.noise({ filter: "bandpass", from: 5600 * pitch, to: 2100, q: 2.4, seconds: 0.2, gain: 0.95, attack: 0.012 });
+      s.tone({ from: 2300 * pitch, to: 1250, seconds: 0.12, gain: 0.07 });
+    },
+  },
+  /** Cuchillas de sombra que se alzan a su alrededor. */
+  bladesRise: {
+    reach: 80,
+    play: (s, { pitch }) => {
+      s.noise({ filter: "bandpass", from: 500, to: 3600, q: 3, seconds: 0.7, gain: 0.55, attack: 0.5 });
+      for (const [i, note] of [880, 1047, 1319, 1568, 1760].entries()) s.ring(note * pitch, 0.5, 0.09, 0.25 + i * 0.07);
+    },
+  },
+  /** Una de ellas sale: aviso agudo y silbido. */
+  bladeRelease: {
+    reach: 70,
+    play: (s, { pitch }) => {
+      s.ring(2350 * pitch, 0.22, 0.24);
+      s.noise({ filter: "bandpass", from: 6200 * pitch, to: 1900, q: 2, seconds: 0.24, gain: 0.85, attack: 0.02 });
+    },
+  },
   /** Se hace sombra: el aire se hunde hacia dentro. Al volver, sale de golpe. */
   shadowOut: {
     reach: 70,
@@ -173,6 +206,26 @@ export const BOSS_SOUNDS = {
     play: (s, { pitch }) => {
       s.noise({ filter: "bandpass", from: 100, to: 520 * pitch, q: 0.9, seconds: 0.62, gain: 1, attack: 0.2 });
       s.tone({ from: 70 * pitch, to: 42, seconds: 0.5, gain: 0.45, attack: 0.1 });
+    },
+  },
+  /** Toda su masa deja el suelo. */
+  colossalLeap: {
+    reach: 90,
+    play: (s, { pitch }) => {
+      s.tone({ from: 62 * pitch, to: 104, seconds: 0.5, gain: 0.8, attack: 0.05 });
+      s.noise({ filter: "lowpass", from: 900, to: 180, seconds: 0.6, gain: 0.8, attack: 0.03 });
+      s.noise({ filter: "bandpass", from: 160, to: 620, q: 1, seconds: 0.8, gain: 0.7, attack: 0.35 });
+      s.debris({ count: 9, seconds: 0.7, from: 1300, gain: 0.18 });
+    },
+  },
+  /** El suelo se abre y el crujido se aleja. */
+  rift: {
+    reach: 110,
+    play: (s, { pitch }) => {
+      s.tone({ from: 96 * pitch, to: 26, seconds: 0.8, gain: 1 });
+      s.noise({ filter: "lowpass", from: 1500, to: 90, seconds: 0.4, gain: 0.8 });
+      s.noise({ filter: "bandpass", from: 260, to: 1100, q: 1.6, seconds: 1, gain: 0.9, attack: 0.25 });
+      s.debris({ count: 20, seconds: 1.1, from: 1500, gain: 0.22 });
     },
   },
   bossDash: {

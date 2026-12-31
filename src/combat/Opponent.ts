@@ -8,6 +8,26 @@ import type { HealthSystem } from "./HealthSystem";
 /** De qué está hecho: decide cómo suena al golpearlo. */
 export type Substance = "flesh" | "metal" | "stone" | "ghost";
 
+/** Un golpe del jugador, tal como lo encaja quien lo recibe. */
+export interface HitImpact {
+  /** Cuánto desequilibra. */
+  force: number;
+  /** Hacia dónde empuja, en horizontal y con longitud 1. */
+  direction: Vector3;
+}
+
+/** Lo que los rivales ven hacer al jugador. */
+export interface PlayerView {
+  position: Vector3;
+  isAlive: boolean;
+  /** Alcance del golpe o hechizo que prepara; 0 si no prepara ninguno. */
+  threat: number;
+  /** Está bebiendo o curándose. */
+  isHealing: boolean;
+  /** Está encajando un golpe. */
+  isStaggered: boolean;
+}
+
 /**
  * Cualquier rival del jugador, sea un enemigo común o un jefe. El combate solo conoce este contrato,
  * así que todos siguen las mismas reglas de daño, parry y vulnerabilidad.
@@ -38,8 +58,8 @@ export interface Opponent extends CharacterBody {
   /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
   becomeVulnerable(): void;
   stun(seconds: number): void;
-  /** Reacción a un golpe; el daño ya se ha aplicado. */
-  onHit(): void;
+  /** Reacción a un golpe; el daño ya se ha aplicado. Sin `impact` es daño que no empuja, como el fuego. */
+  onHit(impact?: HitImpact): void;
 }
 
 /** Punto al que apuntan los hechizos: el pecho, también en los rivales enormes. */

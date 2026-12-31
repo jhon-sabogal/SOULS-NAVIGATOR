@@ -184,6 +184,14 @@ export const ENEMY_SOUNDS = {
       s.debris({ count: 3 + Math.round(6 * power), seconds: 0.5, from: 1500, gain: 0.096 + 0.14 * power });
     },
   },
+  /** Se aparta de un salto: aire y, al caer, los pies. */
+  enemyHop: {
+    reach: 26,
+    play: (s, { pitch, power }) => {
+      s.noise({ filter: "bandpass", from: 480 * pitch, to: 1500, q: 0.8, seconds: 0.2, gain: 0.34, attack: 0.05 });
+      s.noise({ filter: "lowpass", from: 720, to: 220, seconds: 0.09, gain: 0.26 + 0.3 * power, delay: 0.27 });
+    },
+  },
   /** Un cuerpo cae al suelo; `power` es su peso. */
   bodyThud: {
     play: (s, { pitch, power }) => {

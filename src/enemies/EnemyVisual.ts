@@ -3,7 +3,7 @@ import { CombatLight, PARRYABLE, STUNNED, UNPARRYABLE, VULNERABLE } from "@/char
 import type { Footing } from "@/characters/Footing";
 import { type Gait, HumanoidAnimator, type Motion } from "@/characters/HumanoidAnimator";
 import { HumanoidRig } from "@/characters/HumanoidRig";
-import type { Pose } from "@/characters/Pose";
+import type { ClipKey, Pose } from "@/characters/Pose";
 import type { TrailSource } from "@/characters/WeaponTrail";
 import type { AttackRunner } from "@/combat/AttackRunner";
 import { GameConfig } from "@/core/GameConfig";
@@ -19,6 +19,10 @@ export interface EnemyVisualState {
   /** Segundos que le quedan vulnerable y aturdido. */
   vulnerableTime: number;
   stunTime: number;
+  /** Lo que le queda de tambaleo tras perder el equilibrio. */
+  recoilTime: number;
+  /** De 0 a 1 mientras salta para apartarse; null si no lo hace. */
+  hopProgress: number | null;
   /** Segundos desde que murió. */
   deathTime: number;
   isBurning: boolean;
@@ -33,6 +37,8 @@ const NOTICE_SECONDS = 0.7;
 const STUN_FALL_SECONDS = 0.35;
 /** El orbe del báculo queda un poco antes de la punta. */
 const TIP = 0.78;
+/** Parte del tambaleo tras la que ya puede volver a la guardia. */
+const RECOIL_KEYS = [0.2, 0.55] as const;
 /** Tramo de las garras que deja estela, en fracciones de la altura. */
 const CLAW = { from: 0.17, to: 0.34 };
 
@@ -55,6 +61,8 @@ export class EnemyVisual {
   private noticeTime = NOTICE_SECONDS;
   private hasDropped = false;
   private wasIncapacitated = false;
+  private wasHopping = false;
+  private readonly recoil: readonly ClipKey[];
 
   constructor(
     id: string,
@@ -82,6 +90,13 @@ export class EnemyVisual {
     this.combatLight = new CombatLight(this.model.material.aura, ATTACK_LIGHT);
     shadowGenerator.addShadowCaster(this.model.meshes.armor, false);
     this.stance = { ...this.moves.calm };
+    // El mismo gesto que tras un parry, pero se rehace enseguida.
+    const [hit, bend] = this.moves.vulnerable;
+    this.recoil = [
+      { ...hit, at: RECOIL_KEYS[0] },
+      { ...bend, at: RECOIL_KEYS[1] },
+      { at: 1, ease: "smooth", pose: this.moves.guard },
+    ];
     const canStand = this.look.hover === 0;
     this.animator = new HumanoidAnimator(
       this.rig, this.moves.calm, this.moves.stride, onFootstep, canStand ? footing.getGround : undefined,
@@ -119,13 +134,17 @@ export class EnemyVisual {
   public update(dt: number, state: EnemyVisualState, gait: Gait): void {
     this.time += dt;
     this.noticeTime += dt;
-    const isIncapacitated = state.vulnerableTime > 0 || state.stunTime > 0;
-    if (state.attack.justStarted || isIncapacitated !== this.wasIncapacitated) this.motionCount++;
+    const isIncapacitated = state.vulnerableTime > 0 || state.stunTime > 0 || state.recoilTime > 0;
+    const isHopping = state.hopProgress !== null;
+    const hasChanged = isIncapacitated !== this.wasIncapacitated || isHopping !== this.wasHopping;
+    if (state.attack.justStarted || hasChanged) this.motionCount++;
     this.wasIncapacitated = isIncapacitated;
+    this.wasHopping = isHopping;
 
     this.updateStance(state, gait);
+    // Mientras prepara el golpe entra dando pasos; al descargarlo, los pies siguen el clip.
     const isLunging = Boolean(state.attack.current?.lungeDistance) && state.attack.phase !== "windup";
-    const isPlanted = this.look.hover > 0 || isLunging || isIncapacitated || state.state === "dead";
+    const isPlanted = this.look.hover > 0 || isLunging || isHopping || isIncapacitated || state.state === "dead";
     this.animator.update(dt, this.getMotion(state), { ...gait, isPlanted });
     this.updateFall(dt, state);
     this.updateColors(dt, state);
@@ -146,6 +165,7 @@ export class EnemyVisual {
   public reset(isHiding: boolean): void {
     this.hasDropped = false;
     this.wasIncapacitated = false;
+    this.wasHopping = false;
     this.noticeTime = NOTICE_SECONDS;
     this.rig.holdWeapon();
     Object.assign(this.stance, isHiding ? this.moves.hidden : this.moves.calm);
@@ -172,7 +192,8 @@ export class EnemyVisual {
     else this.animator.setStance(guard, chase);
   }
 
-  private getMotion({ state, attack, vulnerableTime, stunTime, deathTime }: EnemyVisualState): Motion {
+  private getMotion(visualState: EnemyVisualState): Motion {
+    const { state, attack, vulnerableTime, stunTime, recoilTime, hopProgress, deathTime } = visualState;
     const { moves, motionCount } = this;
     if (state === "dead") {
       return { id: "death", keys: moves.death, at: Math.min(1, deathTime / GameConfig.enemy.deathFallSeconds), recovery: 0 };
@@ -185,6 +206,11 @@ export class EnemyVisual {
       const at = Math.min(1, stunTime / STUN_FALL_SECONDS);
       return { id: `stunned${motionCount}`, keys: moves.stunned, at: 1, recovery: 1 - at };
     }
+    if (recoilTime > 0) {
+      const at = 1 - recoilTime / GameConfig.enemy.recoilSeconds;
+      return { id: `recoil${motionCount}`, keys: this.recoil, at, recovery: 0 };
+    }
+    if (hopProgress !== null) return { id: `hop${motionCount}`, keys: moves.hop, at: hopProgress, recovery: 0 };
     const strike = this.getStrike(attack);
     if (strike) {
       const { phase, phaseProgress } = attack;

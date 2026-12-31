@@ -30,14 +30,25 @@ export function isTargetInAttackArea(
   const dx = target.x - attacker.x;
   const dz = target.z - attacker.z;
   const { area } = attack;
+  const forward = dx * Math.sin(facing) + dz * Math.cos(facing);
+  const side = dx * Math.cos(facing) - dz * Math.sin(facing);
   if (area?.shape === "lane") {
-    const forward = dx * Math.sin(facing) + dz * Math.cos(facing);
-    const side = dx * Math.cos(facing) - dz * Math.sin(facing);
     const swept = motion ? Math.hypot(attacker.x - motion.from.x, attacker.z - motion.from.z) : 0;
     return (
       Math.abs(side) <= area.halfWidth + targetRadius &&
       forward >= -swept &&
       forward <= attack.range + targetRadius
+    );
+  }
+  if (area?.shape === "rift") {
+    const [start, end] = motion?.activeSpan ?? [0, 1];
+    const getFront = (progress: number): number => area.from + (attack.range - area.from) * progress;
+    // Al nacer alcanza todo lo que hay bajo el arma; después, solo donde va el frente.
+    const near = start > 0 ? getFront(start) - WAVE_THICKNESS : 0;
+    return (
+      Math.abs(side) <= area.halfWidth + targetRadius &&
+      forward + targetRadius >= near &&
+      forward - targetRadius <= getFront(end)
     );
   }
   if (area?.shape === "wave") {

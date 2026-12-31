@@ -34,6 +34,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
       windupSeconds: 0.28,
       recoverySeconds: 0.4,
       range: 14,
+      force: 10,
     },
   },
   fire: {
@@ -50,6 +51,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
       windupSeconds: 0.55,
       recoverySeconds: 0.5,
       range: 12,
+      force: 45,
     },
   },
   electricity: {
@@ -66,6 +68,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
       windupSeconds: 0.38,
       recoverySeconds: 0.45,
       range: 9,
+      force: 30,
       stunSeconds: 0.8,
     },
   },

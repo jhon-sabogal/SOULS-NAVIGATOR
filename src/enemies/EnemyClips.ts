@@ -1,5 +1,5 @@
 import type { Stride } from "@/characters/HumanoidAnimator";
-import { type ClipKey, createKeyBuilder, type Pose, type StrikeClip } from "@/characters/Pose";
+import { type ClipKey, createKeyBuilder, hold, type Pose, type StrikeClip } from "@/characters/Pose";
 import type { EnemyType } from "./EnemyCatalog";
 
 export interface EnemyStrike extends StrikeClip {
@@ -24,6 +24,8 @@ export interface EnemyMoves {
   hidden: Pose;
   /** Acaba de ver al jugador. */
   notice: readonly ClipKey[];
+  /** Salto para apartarse, hacia atrás o de lado. */
+  hop: readonly ClipKey[];
   /** Tras un parry: el arma sale desviada y tarda en recomponerse. */
   vulnerable: readonly ClipKey[];
   stunned: readonly ClipKey[];
@@ -40,6 +42,9 @@ const BASE: Pose = {
   twoHanded: 0, offX: -0.15, offY: -0.07, offZ: 0.03,
   footLX: -0.07, footLZ: 0, footLY: 0, footRX: 0.07, footRZ: 0, footRY: 0, spin: 0,
 };
+
+/** El mismo golpe, aguantado en alto: llega cuando ya parecía que no. */
+const delay = (strike: EnemyStrike): EnemyStrike => ({ ...strike, ...hold(strike) });
 
 // --- Acechador: pegado al suelo, rápido y nervioso ------------------------------------------------
 
@@ -220,6 +225,18 @@ const SWEEP: EnemyStrike = {
     colossus(2.35, "out", { hipY: -0.065, hipZ: 0.03, lean: 28, twist: -56, tilt: -8, headYaw: 40, armYaw: -48, reach: 0.37, gripY: 0.36, bladeYaw: -114, bladePitch: 9, bladeRoll: 90, offX: -0.34, offY: 0.1, offZ: -0.08, footLZ: 0.12 }),
   ],
 };
+/** Vuelve con el tronco desde donde lo dejó el barrido. */
+const SWEEP_BACK: EnemyStrike = {
+  trail: "weapon",
+  recoverFrom: 0.5,
+  keys: [
+    colossus(0.58, "smooth", { hipY: -0.05, hipZ: -0.015, lean: 18, twist: -58, tilt: -7, headYaw: 44, armYaw: -50, reach: 0.36, gripY: 0.47, bladeYaw: -138, bladePitch: -4, bladeRoll: 90, offX: -0.32, offY: 0.06, offZ: -0.06, footLZ: 0.1 }),
+    colossus(0.88, "linear", { hipY: -0.055, hipZ: -0.02, lean: 17, twist: -65, tilt: -8, headYaw: 50, armYaw: -56, reach: 0.36, gripY: 0.48, bladeYaw: -148, bladePitch: -5, bladeRoll: 90, offX: -0.32, offY: 0.06, offZ: -0.06, footLZ: 0.1 }),
+    colossus(1, "in", { hipY: -0.06, hipZ: 0.03, lean: 28, twist: -18, headYaw: 14, armYaw: -4, reach: 0.43, gripY: 0.4, bladeYaw: -54, bladePitch: 6, bladeRoll: 90, offX: -0.3, offY: 0.06, offZ: 0, footLZ: -0.02, footRZ: 0.1 }),
+    colossus(1.9, "linear", { hipY: -0.065, hipZ: 0.035, lean: 29, twist: 44, tilt: 6, headYaw: -32, armYaw: 76, reach: 0.42, gripY: 0.38, bladeYaw: 88, bladePitch: 7, bladeRoll: 90, offX: -0.26, offY: 0.08, offZ: 0.12, footLZ: -0.02, footRZ: 0.1 }),
+    colossus(2.35, "out", { hipY: -0.065, hipZ: 0.03, lean: 27, twist: 54, tilt: 8, headYaw: -40, armYaw: 92, reach: 0.39, gripY: 0.38, bladeYaw: 120, bladePitch: 9, bladeRoll: 90, offX: -0.26, offY: 0.08, offZ: 0.12, footLZ: -0.02, footRZ: 0.1 }),
+  ],
+};
 /** Alza el tronco atravesado y golpea el suelo con él y con las dos manos. */
 const QUAKE: EnemyStrike = {
   recoverFrom: 0.62,
@@ -300,6 +317,32 @@ const ORB: EnemyStrike = {
   ],
 };
 
+const [ORB_RAISE, ORB_CHARGE, ORB_THROW, ORB_END] = ORB.keys;
+/** Recoge el báculo a medias entre un orbe y el siguiente. */
+const ORB_RELOAD = { hipY: 0.02, hipZ: 0, lean: 4, twist: 20, headYaw: -14, armYaw: 40, reach: 0.26, gripY: 0.82, bladeYaw: 14, bladePitch: -62, offX: -0.2, offY: 0.16, offZ: 0.08 };
+/** Tres lanzamientos seguidos, a golpe de báculo. */
+const VOLLEY: EnemyStrike = {
+  recoverFrom: 0.4,
+  keys: [
+    ORB_RAISE, ORB_CHARGE, ORB_THROW,
+    spectre(1.22, "smooth", ORB_RELOAD), { ...ORB_THROW, at: 1.34 },
+    spectre(1.56, "smooth", ORB_RELOAD), { ...ORB_THROW, at: 1.68 },
+    ORB_END,
+  ],
+};
+/** Barre el aire con el báculo y siembra un abanico de orbes. */
+const FAN: EnemyStrike = {
+  trail: "weapon",
+  recoverFrom: 0.45,
+  keys: [
+    spectre(0.45, "smooth", { hipY: 0.03, hipZ: -0.04, lean: -6, twist: 62, tilt: 6, headYaw: -50, armYaw: 112, reach: 0.3, gripY: 0.9, bladeYaw: 128, bladePitch: -46, offX: -0.3, offY: 0.2, offZ: 0.12 }),
+    spectre(0.88, "linear", { hipY: 0.05, hipZ: -0.055, lean: -9, twist: 72, tilt: 8, headYaw: -58, armYaw: 120, reach: 0.3, gripY: 0.94, bladeYaw: 142, bladePitch: -50, offX: -0.32, offY: 0.22, offZ: 0.1 }),
+    spectre(1, "in", { hipZ: 0.05, lean: 16, twist: 4, headYaw: -2, armYaw: 28, reach: 0.4, gripY: 0.68, bladeYaw: 18, bladePitch: -6, offX: -0.28, offY: 0.1, offZ: -0.04, footLZ: -0.14, footRZ: -0.22 }),
+    spectre(1.8, "out", { hipZ: 0.05, lean: 17, twist: -46, headYaw: 34, armYaw: -36, reach: 0.36, gripY: 0.62, bladeYaw: -88, bladePitch: 2, offX: -0.3, offY: 0.14, offZ: -0.1, footLZ: -0.14, footRZ: -0.22 }),
+    spectre(2.4, "linear", { hipZ: 0.04, lean: 15, twist: -50, headYaw: 38, armYaw: -40, reach: 0.34, gripY: 0.6, bladeYaw: -98, bladePitch: 4, offX: -0.3, offY: 0.14, offZ: -0.1, footLZ: -0.12, footRZ: -0.2 }),
+  ],
+};
+
 export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
   stalker: {
     stride: { length: 0.25, lift: 0.06, runLift: 0.13, maxCadence: 2.9, sway: 2 },
@@ -317,6 +360,13 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
     notice: [
       stalker(0.35, "out", { hipY: -0.03, hipZ: -0.05, lean: 14, twist: 0, headPitch: -20, headYaw: 0, armYaw: 78, reach: 0.34, gripY: 0.62, offX: -0.34, offY: 0.18, offZ: 0.08 }),
       stalker(0.7, "linear", { hipY: -0.03, hipZ: -0.05, lean: 12, twist: 0, headPitch: -24, headYaw: 0, armYaw: 82, reach: 0.35, gripY: 0.65, offX: -0.36, offY: 0.2, offZ: 0.06 }),
+    ],
+    // Bote felino, siempre de cara al jugador.
+    hop: [
+      stalker(0.14, "out", { hipY: -0.17, lean: 44, twist: 0, headPitch: -30, headYaw: 0, armYaw: 60, reach: 0.3, gripY: 0.3, offX: -0.24, offY: 0, offZ: 0.2 }),
+      stalker(0.5, "out", { hipY: 0.03, hipZ: 0.03, lean: 38, twist: 0, headPitch: -28, headYaw: 0, armYaw: 76, reach: 0.34, gripY: 0.5, offX: -0.32, offY: 0.16, offZ: 0.1, footLZ: 0.2, footLY: 0.15, footRZ: 0.06, footRY: 0.12 }),
+      stalker(0.86, "in", { hipY: -0.21, lean: 58, twist: 0, headPitch: -42, headYaw: 0, armYaw: 40, reach: 0.3, gripY: 0.1, offX: -0.18, offY: 0, offZ: 0.3, footLZ: 0.16, footRZ: -0.12 }),
+      stalker(1, "smooth", { hipY: -0.17, lean: 54 }),
     ],
     vulnerable: [
       stalker(0.08, "out", { hipY: -0.03, hipZ: -0.12, lean: 2, twist: 34, tilt: 14, headPitch: -26, headYaw: 10, armYaw: 108, reach: 0.36, gripY: 0.86, offX: -0.34, offY: 0.28, offZ: 0, footRZ: -0.24 }),
@@ -336,10 +386,12 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
     dropAt: 1,
     strikes: {
       stalker_claw: CLAW_RIGHT,
-      stalker_claw_link: CLAW_RIGHT,
-      stalker_claw_follow: CLAW_LEFT,
+      stalker_claw_left: CLAW_LEFT,
+      stalker_claw_right: CLAW_RIGHT,
       stalker_claw_end: CLAW_CROSS,
+      stalker_claw_late: delay(CLAW_CROSS),
       stalker_pounce: POUNCE,
+      stalker_pounce_end: POUNCE,
     },
   },
   guardian: {
@@ -352,6 +404,13 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
     notice: [
       guardian(0.4, "out", { hipY: -0.01, lean: -2, twist: 18, headPitch: -8, headYaw: -16, armYaw: 40, reach: 0.27, gripY: 0.84, bladeYaw: 6, bladePitch: -62, offX: -0.18, offY: 0, offZ: 0.08 }),
       guardian(0.75, "smooth", { hipY: -0.03, lean: 8, twist: -6, headPitch: -6, headYaw: 4, armYaw: 18, reach: 0.34, gripY: 0.7, bladeYaw: 0, bladePitch: -4, offX: -0.18, offY: 0.02, offZ: 0.04 }),
+    ],
+    // Paso atrás sin bajar el sable.
+    hop: [
+      guardian(0.16, "out", { hipY: -0.09, lean: 17, footLZ: 0.16, footRZ: -0.08 }),
+      guardian(0.5, "out", { hipY: 0, hipZ: 0.03, lean: 1, twist: 30, headYaw: -26, armYaw: 66, gripY: 0.56, footLZ: 0.22, footLY: 0.07, footRZ: 0.03, footRY: 0.06 }),
+      guardian(0.86, "in", { hipY: -0.11, lean: 21, footLZ: 0.17, footRZ: -0.19 }),
+      guardian(1, "smooth", { hipY: -0.07, lean: 14 }),
     ],
     vulnerable: [
       guardian(0.08, "out", { hipY: -0.03, hipZ: -0.08, lean: -18, twist: 50, tilt: 12, headPitch: -14, headYaw: -28, armYaw: 104, reach: 0.36, gripY: 0.86, bladeYaw: 126, bladePitch: -46, offX: -0.3, offY: 0.2, offZ: 0.02, footRZ: -0.27, footLY: 0.03 }),
@@ -371,9 +430,12 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
     dropAt: 0.4,
     strikes: {
       guardian_slash: SLASH_LEFT,
-      guardian_slash_link: SLASH_LEFT,
+      guardian_slash_back: SLASH_RIGHT,
       guardian_slash_end: SLASH_RIGHT,
+      guardian_slash_late: delay(SLASH_LEFT),
+      guardian_dash_cut: SLASH_LEFT,
       guardian_overhead: CHOP,
+      guardian_overhead_late: delay(CHOP),
       guardian_crush: CRUSH,
       guardian_leap: LEAP,
     },
@@ -390,6 +452,7 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
       colossus(0.62, "in", { hipY: 0, lean: -2, twist: 12, headPitch: -20, headYaw: -4, armYaw: 72, reach: 0.38, gripY: 0.46, offX: -0.06, offY: 0.16, offZ: 0.27 }),
       colossus(0.85, "linear", { hipY: 0, lean: 0, twist: 12, headPitch: -20, headYaw: -4, armYaw: 72, reach: 0.38, gripY: 0.46, offX: -0.07, offY: 0.15, offZ: 0.27 }),
     ],
+    hop: [],
     vulnerable: [
       colossus(0.1, "out", { hipY: 0, hipZ: -0.05, lean: -12, twist: 36, tilt: 13, headPitch: -10, headYaw: -16, armYaw: 92, reach: 0.4, gripY: 0.84, bladeYaw: 112, bladePitch: -44, offX: -0.38, offY: 0.2, offZ: 0.04, footRZ: -0.14 }),
       colossus(0.3, "smooth", { hipY: -0.05, hipZ: -0.04, lean: 16, twist: 26, tilt: 18, headPitch: 14, headYaw: -10, armYaw: 86, reach: 0.4, gripY: 0.36, bladeYaw: 84, bladePitch: 24, offX: -0.34, offY: 0.04, offZ: 0.14, footRZ: -0.14 }),
@@ -406,7 +469,15 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
       colossus(1, "out", { hipY: -0.22, hipZ: 0.05, lean: 83, twist: 7, tilt: 0, headPitch: -8, headYaw: 20, armYaw: 40, reach: 0.5, gripY: 0.075, offX: -0.32, offY: 0.37, offZ: 0.12, footLX: -0.16, footLZ: -0.25, footRX: 0.16, footRZ: -0.29 }),
     ],
     dropAt: 0.44,
-    strikes: { colossus_slam: SLAM, colossus_sweep: SWEEP, colossus_quake: QUAKE, colossus_charge: CHARGE },
+    strikes: {
+      colossus_slam: SLAM,
+      colossus_slam_link: SLAM,
+      colossus_sweep: SWEEP,
+      colossus_sweep_back: SWEEP_BACK,
+      colossus_sweep_end: SWEEP_BACK,
+      colossus_quake: QUAKE,
+      colossus_charge: CHARGE,
+    },
   },
   spectre: {
     stride: { length: 0.1, lift: 0, maxCadence: 1, sway: 0 },
@@ -418,6 +489,12 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
     notice: [
       spectre(0.45, "out", { hipY: 0.04, lean: -8, twist: 0, headPitch: -10, headYaw: 0, armYaw: 76, reach: 0.32, gripY: 0.68, bladeYaw: 30, bladePitch: -76, offX: -0.32, offY: 0.18, offZ: 0.1 }),
       spectre(0.75, "linear", { hipY: 0.05, lean: -10, twist: 0, headPitch: -12, headYaw: 0, armYaw: 78, reach: 0.33, gripY: 0.7, bladeYaw: 34, bladePitch: -76, offX: -0.34, offY: 0.2, offZ: 0.08 }),
+    ],
+    // Se deja llevar hacia atrás, con el manto por delante.
+    hop: [
+      spectre(0.3, "out", { hipY: 0.03, lean: -15, headPitch: 7, armYaw: 40, reach: 0.22, gripY: 0.66, bladePitch: -82, offX: -0.1, offY: 0.16, offZ: 0.2, footLZ: 0.18, footLY: 0.08, footRZ: 0.12, footRY: 0.12 }),
+      spectre(0.72, "linear", { hipY: 0.03, lean: -17, headPitch: 8, armYaw: 38, reach: 0.22, gripY: 0.68, bladePitch: -84, offX: -0.1, offY: 0.17, offZ: 0.2, footLZ: 0.21, footLY: 0.1, footRZ: 0.15, footRY: 0.14 }),
+      spectre(1, "smooth", {}),
     ],
     vulnerable: [
       spectre(0.1, "out", { hipY: 0.03, hipZ: -0.12, lean: -28, twist: 40, tilt: 18, headPitch: -20, headYaw: -10, armYaw: 104, reach: 0.36, gripY: 0.82, bladeYaw: 120, bladePitch: -50, offX: -0.34, offY: 0.22, offZ: 0, footLZ: 0.1, footRZ: 0.06, footLY: 0.05, footRY: 0.08 }),
@@ -434,6 +511,13 @@ export const ENEMY_MOVES: Record<EnemyType, EnemyMoves> = {
       spectre(1, "out", { hipY: -0.4, lean: 66, twist: 14, headPitch: 34, headYaw: 14, armYaw: 56, reach: 0.3, gripY: 0.03, offX: -0.16, offY: 0.02, offZ: 0.16, footLX: -0.08, footLZ: -0.24, footLY: 0, footRX: 0.1, footRZ: -0.3, footRY: 0 }),
     ],
     dropAt: 0.5,
-    strikes: { spectre_touch: TOUCH, spectre_nova: NOVA, spectre_orb: ORB },
+    strikes: {
+      spectre_touch: TOUCH,
+      spectre_nova: NOVA,
+      spectre_orb: ORB,
+      spectre_orb_ahead: ORB,
+      spectre_volley: VOLLEY,
+      spectre_fan: FAN,
+    },
   },
 };

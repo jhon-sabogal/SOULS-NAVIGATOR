@@ -79,8 +79,9 @@ export class CombatFeedback {
       }
       case "spellCast":
         if (event.enemy) {
-          vfx.playFlash(position, PARRYABLE, 0.9);
-          audio.play("orbCast", { position });
+          vfx.playFlash(position, PARRYABLE, event.enemy.isBoss ? 0.5 : 0.9);
+          // Los jefes suenan por su cuenta, en BossFeedback.
+          if (!event.enemy.isBoss) audio.play("orbCast", { position });
           break;
         }
         if (event.spell) vfx.playFlash(position, SPELLS[event.spell].light, isHeavy ? 1.5 : 1);

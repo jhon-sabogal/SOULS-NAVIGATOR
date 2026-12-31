@@ -1,4 +1,5 @@
 import { type Scene, type ShadowGenerator, Vector3 } from "@babylonjs/core";
+import type { PlayerView } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { FogRing } from "@/world/FogRing";
@@ -55,10 +56,9 @@ export class BossSystem {
     return this.bosses.find((boss) => boss.isEngaged) ?? null;
   }
 
-  public update(dt: number, player: Vector3, isPlayerAlive: boolean, isPlayerAttacking: boolean): void {
-    const context = { playerPosition: isPlayerAlive ? player : null, isPlayerAttacking };
+  public update(dt: number, player: PlayerView): void {
     for (const { boss, fog } of this.encounters) {
-      boss.update(dt, context, player);
+      boss.update(dt, player);
       fog.update(dt, boss.isEngaged);
     }
   }

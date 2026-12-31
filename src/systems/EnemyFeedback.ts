@@ -26,6 +26,9 @@ export class EnemyFeedback {
         // El espectro flota.
         if (type !== "spectre") audio.play(`${type}Step`, { position });
         break;
+      case "hop":
+        audio.play("enemyHop", { position, power });
+        break;
       case "windup":
         audio.play(`${type}Windup`, { position, seconds: enemy.attack.current?.windupSeconds });
         break;

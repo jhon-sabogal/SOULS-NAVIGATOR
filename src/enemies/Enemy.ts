@@ -4,7 +4,7 @@ import type { TrailSource } from "@/characters/WeaponTrail";
 import { AttackRunner } from "@/combat/AttackRunner";
 import { BurnStatus } from "@/combat/BurnStatus";
 import { HealthSystem } from "@/combat/HealthSystem";
-import type { Opponent, Substance } from "@/combat/Opponent";
+import type { HitImpact, Opponent, PlayerView, Substance } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle, randomBetween } from "@/core/MathUtils";
@@ -14,16 +14,27 @@ import type { EnemyBehavior, EnemyDefinition, EnemyType } from "./EnemyCatalog";
 import type { EnemyStrike } from "./EnemyClips";
 import type { EnemyModelFactory } from "./EnemyModels";
 import { EnemyVisual } from "./EnemyVisual";
+import { Footwork } from "./Footwork";
+import { Poise } from "./Poise";
 
 /** Momentos que se acompañan con sonido, efectos y cámara. */
 export type EnemySignal =
-  | "notice" | "breath" | "footstep" | "windup" | "swing" | "impact" | "death" | "collapse";
+  | "notice" | "breath" | "footstep" | "hop" | "windup" | "swing" | "impact" | "death" | "collapse";
+
+export interface EnemyContext {
+  player: PlayerView;
+  /** False si ya atacan bastantes a la vez. */
+  canStartAttack: boolean;
+  /** Lado (1 o -1) hacia el que rondar para separarse de otro enemigo; 0 si no estorba a nadie. */
+  crowdSide: number;
+}
 
 /** `power`, de 0 a 1, es la fuerza del golpe o el peso del que pisa o cae. */
 export type EnemySignalHandler = (enemy: Enemy, signal: EnemySignal, position: Vector3, power: number) => void;
 
 /**
- * Enemigo común: persigue al jugador, lo ataca con un patrón fijo y vuelve a su sitio si lo pierde.
+ * Enemigo común: persigue al jugador, lo ronda, lo ataca con patrones aprendibles y vuelve a su sitio
+ * si lo pierde. Si recibe bastante castigo seguido, pierde el equilibrio y se interrumpe.
  * Lo que distingue a cada arquetipo está en EnemyCatalog, EnemyModels y EnemyClips.
  * El color avisa de su estado: dorado = admite parry, rojo = no lo admite, azul = vulnerable,
  * violeta = aturdido.
@@ -47,6 +58,8 @@ export class Enemy implements Opponent {
   private readonly isAmbusher: boolean;
   private readonly motor: CharacterMotor;
   private readonly ai: EnemyAI;
+  private readonly footwork: Footwork;
+  private readonly poise: Poise;
   private readonly footing: Footing;
   private readonly visual: EnemyVisual;
   /** De 0 a 1: cuánto pesa. */
@@ -58,11 +71,11 @@ export class Enemy implements Opponent {
   private hasCollapsed = false;
   private vulnerableTime = 0;
   private stunTime = 0;
+  private recoilTime = 0;
   private hitFlashTime = 0;
   private deathTime = 0;
-  private stuckTime = 0;
-  private sidestepTime = 0;
-  private sidestepSign = 1;
+  /** Parte del paso del golpe que ya ha dado, de 0 a 1. */
+  private advanced = 0;
 
   constructor(
     public readonly id: string,
@@ -88,6 +101,11 @@ export class Enemy implements Opponent {
     this.homeFacing = (spawnPoint.x * 1.7 + spawnPoint.z * 2.3) % (Math.PI * 2);
     this.ai = new EnemyAI(definition, behavior);
     this.motor = new CharacterMotor(this, collision);
+    this.poise = new Poise(definition.poise);
+    this.footwork = new Footwork(definition.footwork, this.motor, (x, z) => {
+      const { position } = this;
+      return collision.getFloor(position.x + x, position.z + z, position.y) - position.y;
+    });
     collision.addBody(this);
 
     this.weight = Math.min(1, radius ** 2);
@@ -132,14 +150,15 @@ export class Enemy implements Opponent {
     return this.vulnerableTime > 0;
   }
 
-  /** No puede actuar, por un parry o por un aturdimiento. */
+  /** No puede actuar, por un parry, un aturdimiento o por haber perdido el equilibrio. */
   private get isIncapacitated(): boolean {
-    return this.isVulnerable || this.stunTime > 0;
+    return this.isVulnerable || this.stunTime > 0 || this.recoilTime > 0;
   }
 
   public get state(): EnemyState {
     if (this.health.isDead) return "dead";
     if (this.isIncapacitated) return "staggered";
+    if (this.footwork.isHopping) return "evade";
     switch (this.attack.phase) {
       case "windup":
         return "windup";
@@ -180,12 +199,10 @@ export class Enemy implements Opponent {
     this.body.setEnabled(isActive && !this.isCorpseGone);
   }
 
-  /**
-   * `playerPosition` es null si no hay a quién atacar (jugador muerto). `canStartAttack` es false
-   * cuando ya atacan bastantes a la vez.
-   */
-  public update(dt: number, playerPosition: Vector3 | null, canStartAttack = true): void {
+  public update(dt: number, context: EnemyContext): void {
     if (dt <= 0) return;
+    const { player } = context;
+    const target = player.isAlive ? player.position : null;
     this.previousPosition.copyFrom(this.position);
     if (this.health.isDead) {
       this.updateDeath(dt);
@@ -193,26 +210,30 @@ export class Enemy implements Opponent {
     }
     this.vulnerableTime = Math.max(0, this.vulnerableTime - dt);
     this.stunTime = Math.max(0, this.stunTime - dt);
+    this.recoilTime = Math.max(0, this.recoilTime - dt);
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
+    this.poise.update(dt);
     this.attack.update(dt);
 
-    if (!this.isIncapacitated && !this.attack.current) {
-      this.decide(dt, playerPosition, canStartAttack);
-    }
+    if (!this.isIncapacitated && !this.attack.current && !this.footwork.isHopping) this.decide(dt, context);
     switch (this.state) {
-      case "chase":
-        this.chase(dt, playerPosition ?? this.home);
+      case "chase": {
+        const goal = target ?? this.home;
+        this.faceTowards(dt, goal);
+        this.footwork.stalk(dt, this.getOffset(goal), this.ai.isEager && context.canStartAttack, context.crowdSide);
         break;
+      }
       case "return":
-        this.moveTowards(dt, this.home, this.definition.returnSpeed, 0);
+        this.faceTowards(dt, this.home);
+        this.footwork.travel(dt, this.getOffset(this.home), this.definition.returnSpeed);
+        break;
+      case "evade":
+        if (target) this.faceTowards(dt, target);
+        this.footwork.updateHop(dt);
         break;
       case "windup":
-        // Una vez lanzado el golpe no corrige la dirección, para que se pueda esquivar.
-        if (playerPosition) this.faceTowards(dt, playerPosition);
-        this.standStill(dt);
-        break;
       case "attack":
-        this.lunge(dt, playerPosition);
+        this.updateStrike(dt, target);
         break;
       case "recovery":
       case "staggered":
@@ -231,25 +252,25 @@ export class Enemy implements Opponent {
   /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
   public becomeVulnerable(): void {
     if (this.health.isDead) return;
-    this.attack.cancel();
-    this.ai.cancelCombo();
+    this.interrupt();
+    this.recoilTime = 0;
     this.vulnerableTime = GameConfig.combat.vulnerableSeconds;
   }
 
-  /** Aturdimiento sin daño crítico. No interrumpe los ataques que tampoco admiten parry. */
+  /** Aturdimiento sin daño crítico. */
   public stun(seconds: number): void {
-    if (this.attack.current?.isParryable === false && this.attack.phase !== "recovery") return;
-    this.attack.cancel();
-    this.ai.cancelCombo();
+    if (this.isUnstoppable) return;
+    this.interrupt();
     this.stunTime = Math.max(this.stunTime, seconds);
   }
 
-  public onHit(): void {
+  public onHit(impact?: HitImpact): void {
     this.ai.provoke();
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
     this.visual.playFlinch();
+    if (impact) this.absorb(impact);
     if (this.health.isDead) {
-      this.attack.cancel();
+      this.interrupt();
       this.burn.clear();
       this.deathTime = 0;
       this.hasCollapsed = false;
@@ -257,14 +278,36 @@ export class Enemy implements Opponent {
     }
   }
 
+  /** Los ataques que no admiten parry tampoco se interrumpen. */
+  private get isUnstoppable(): boolean {
+    return this.attack.current?.isParryable === false && this.attack.phase !== "recovery";
+  }
+
+  private interrupt(): void {
+    this.attack.cancel();
+    this.footwork.cancelHop();
+    this.ai.interrupt();
+  }
+
+  /** El golpe lo empuja y, si agota su aguante, le hace perder el equilibrio. */
+  private absorb({ force, direction }: HitImpact): void {
+    const { pushPerForce, recoilSeconds } = GameConfig.enemy;
+    this.motor.push(direction.scale(force * pushPerForce * (1 - 0.85 * this.weight)));
+    if (!this.poise.take(force) || this.isIncapacitated || this.isUnstoppable) return;
+    this.interrupt();
+    this.recoilTime = recoilSeconds;
+  }
+
   /** Vuelve a su sitio con toda la vida y el patrón desde el principio. */
   public respawn(): void {
     this.health.reset();
     this.attack.cancel();
     this.ai.reset();
+    this.poise.reset();
     this.burn.clear();
     this.vulnerableTime = 0;
     this.stunTime = 0;
+    this.recoilTime = 0;
     this.hitFlashTime = 0;
     this.placeAtHome();
   }
@@ -277,6 +320,8 @@ export class Enemy implements Opponent {
         attack: this.attack,
         vulnerableTime: this.vulnerableTime,
         stunTime: this.stunTime,
+        recoilTime: this.recoilTime,
+        hopProgress: this.footwork.isHopping ? this.footwork.hopProgress : null,
         deathTime: this.deathTime,
         isBurning: this.burn.isActive,
         isHit: this.hitFlashTime > 0,
@@ -327,8 +372,8 @@ export class Enemy implements Opponent {
     return this.health.isDead && this.deathTime >= GameConfig.enemy.corpseSeconds;
   }
 
-  private decide(dt: number, playerPosition: Vector3 | null, canStartAttack: boolean): void {
-    const playerDistance = playerPosition ? Vector3.Distance(this.position, playerPosition) : null;
+  private decide(dt: number, { player, canStartAttack }: EnemyContext): void {
+    const playerDistance = player.isAlive ? Vector3.Distance(this.position, player.position) : null;
     const homeDistance = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z);
 
     // Si el jugador escapa, el combate empieza de cero.
@@ -343,11 +388,20 @@ export class Enemy implements Opponent {
       this.signal("notice", this.weight);
     }
 
-    if (this.ai.mode === "chase" && playerPosition && playerDistance !== null) {
-      const attack = this.ai.chooseAttack(dt, playerDistance, canStartAttack);
-      if (attack && !(attack.orbSpeed && this.isViewBlocked(playerPosition))) {
-        this.attack.start(attack);
-      }
+    if (this.ai.mode !== "chase" || playerDistance === null) return;
+    const step = this.ai.decide(dt, {
+      distance: playerDistance,
+      angle: this.getAngleTo(player.position),
+      canStart: canStartAttack,
+      threat: player.threat,
+      isPlayerHealing: player.isHealing,
+    });
+    if (!step) return;
+    if ("hop" in step) {
+      if (this.footwork.startHop(step.hop, this.getOffset(player.position))) this.signal("hop", this.weight);
+    } else if (!(step.orbSpeed && this.isViewBlocked(player.position))) {
+      this.advanced = 0;
+      this.attack.start(step);
     }
   }
 
@@ -356,61 +410,26 @@ export class Enemy implements Opponent {
     return this.collision.raycast(this.position.add(chest), target.add(chest)) !== null;
   }
 
-  /** Se acerca al jugador; los que atacan a distancia retroceden si lo tienen encima. */
-  private chase(dt: number, target: Vector3): void {
-    const { chaseSpeed, stopDistance, retreatDistance = 0 } = this.definition;
-    const away = this.position.subtract(target);
-    away.y = 0;
-    if (away.length() >= retreatDistance) {
-      this.moveTowards(dt, target, chaseSpeed, stopDistance);
+  /**
+   * Prepara el golpe de cara al jugador y da el paso que lo acompaña. Fijada la dirección, ya no la
+   * corrige: el golpe se puede esquivar.
+   */
+  private updateStrike(dt: number, target: Vector3 | null): void {
+    const { current: attack, phase, phaseProgress, lungeProgress } = this.attack;
+    if (!attack) return;
+    const isAiming = attack.orbSpeed !== undefined || (phase === "windup" && phaseProgress < this.definition.lockAt);
+    if (target && isAiming) this.faceTowards(dt, target);
+    if (!attack.lungeDistance || lungeProgress <= 0) {
+      if (phase === "windup") this.standStill(dt);
+      else this.stopShort(dt);
       return;
     }
-    this.faceTowards(dt, target);
-    const { retreatSpeedRatio, acceleration } = GameConfig.enemy;
-    const velocity = away.normalize().scaleInPlace(chaseSpeed * retreatSpeedRatio);
-    this.motor.move(dt, velocity, acceleration);
-  }
-
-  private moveTowards(dt: number, target: Vector3, speed: number, stopDistance: number): void {
-    this.faceTowards(dt, target);
-    const direction = new Vector3(target.x - this.position.x, 0, target.z - this.position.z);
-    if (direction.length() <= stopDistance) {
-      this.stuckTime = 0;
-      this.standStill(dt);
-      return;
-    }
-    direction.normalize();
-
-    if (this.sidestepTime > 0) {
-      this.sidestepTime -= dt;
-      const side = new Vector3(direction.z, 0, -direction.x).scale(this.sidestepSign);
-      this.motor.move(dt, side.scale(speed), GameConfig.enemy.acceleration);
-      return;
-    }
-
-    const cfg = GameConfig.enemy;
-    const moved = this.motor.move(dt, direction.scale(speed), cfg.acceleration);
-    this.stuckTime = moved < speed * dt * 0.3 ? this.stuckTime + dt : 0;
-    if (this.stuckTime > cfg.stuckSeconds) {
-      this.stuckTime = 0;
-      this.sidestepTime = cfg.sidestepSeconds;
-      this.sidestepSign *= -1;
-    }
-  }
-
-  private lunge(dt: number, playerPosition: Vector3 | null): void {
-    const attack = this.attack.current;
-    if (!attack?.lungeDistance) {
-      this.stopShort(dt);
-      return;
-    }
+    const wanted = (lungeProgress - this.advanced) * attack.lungeDistance;
+    this.advanced = lungeProgress;
     // Se recorta el paso para no acabar dentro del jugador, ni siquiera a pocos FPS.
-    const room = playerPosition
-      ? Vector3.Distance(this.position, playerPosition) - this.definition.lungeStopDistance
-      : Infinity;
-    const speed = Math.min(attack.lungeDistance / attack.activeSeconds, Math.max(0, room) / dt);
-    const velocity = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).scale(speed);
-    this.motor.move(dt, velocity, Infinity);
+    const room = target ? this.getOffset(target).length() - this.definition.lungeStopDistance : Infinity;
+    const speed = Math.min(wanted, Math.max(0, room)) / dt;
+    this.motor.move(dt, new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).scaleInPlace(speed), Infinity);
   }
 
   private standStill(dt: number): void {
@@ -434,8 +453,7 @@ export class Enemy implements Opponent {
     this.visual.reset(this.isAmbusher);
     this.body.setEnabled(this.isActive);
     this.motor.reset();
-    this.stuckTime = 0;
-    this.sidestepTime = 0;
+    this.footwork.reset();
     this.footing.reset();
     this.syncPosition();
   }
@@ -451,13 +469,24 @@ export class Enemy implements Opponent {
     if (this.isCorpseGone) this.body.setEnabled(false);
   }
 
+  /** De sus pies a un punto, en horizontal. */
+  private getOffset(target: Vector3): Vector3 {
+    return new Vector3(target.x - this.position.x, 0, target.z - this.position.z);
+  }
+
+  /** Desvío de un punto respecto al frente, de -PI a PI. */
+  private getAngleTo(target: Vector3): number {
+    const { x, z } = this.getOffset(target);
+    const offset = Math.atan2(x, z) - this.facing;
+    return Math.atan2(Math.sin(offset), Math.cos(offset));
+  }
+
   private faceTowards(dt: number, target: Vector3): void {
-    const dx = target.x - this.position.x;
-    const dz = target.z - this.position.z;
-    if (dx * dx + dz * dz < 0.0001) return;
+    const { x, z } = this.getOffset(target);
+    if (x * x + z * z < 0.0001) return;
     this.body.rotation.y = lerpAngle(
       this.body.rotation.y,
-      Math.atan2(dx, dz),
+      Math.atan2(x, z),
       damp(this.definition.turnRate, dt),
     );
   }

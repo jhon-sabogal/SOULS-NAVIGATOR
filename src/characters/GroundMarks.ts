@@ -84,6 +84,55 @@ export function createCracks(name: string, scene: Scene, seed: number): Mesh {
   return createFlatMesh(name, scene, positions, colors, indices);
 }
 
+/** Grieta quebrada de 1 m hacia +Z, con astillas a los lados. El ancho va ya en metros: se estira solo a lo largo. */
+export function createRift(name: string, scene: Scene, seed: number, halfWidth: number): Mesh {
+  const random = createRandom(seed);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const addSegment = (ax: number, az: number, bx: number, bz: number, fromWidth: number, toWidth: number, alpha: number): void => {
+    const first = positions.length / 3;
+    positions.push(ax - fromWidth, 0, az, ax + fromWidth, 0, az, bx - toWidth, 0, bz, bx + toWidth, 0, bz);
+    for (let i = 0; i < 4; i++) colors.push(1, 1, 1, alpha);
+    indices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+  };
+  const pieces = 22;
+  let x = 0;
+  for (let i = 0; i < pieces; i++) {
+    const z = i / pieces;
+    const next = i === pieces - 1 ? 0 : (random() - 0.5) * halfWidth * 0.8;
+    addSegment(x, z, next, (i + 1) / pieces, 0.13, 0.13, 1);
+    for (const side of [-1, 1]) {
+      if (random() < 0.35) continue;
+      const reach = side * halfWidth * (0.55 + random() * 0.5);
+      addSegment(x, z, x + reach, z + (0.3 + random() * 0.7) / pieces, 0.09, 0.01, 0.7);
+    }
+    x = next;
+  }
+  return createFlatMesh(name, scene, positions, colors, indices);
+}
+
+/** Cresta de astillas de 1 m a cada lado y 1 m de alto, inclinadas hacia +Z, que se apagan hacia la punta. */
+export function createCrest(name: string, scene: Scene, seed: number): Mesh {
+  const random = createRandom(seed);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const spikes = 9;
+  for (const [z, size] of [[0, 1], [-0.55, 0.62], [-1.05, 0.34]]) {
+    for (let i = 0; i < spikes; i++) {
+      const x = (i / (spikes - 1)) * 2 - 1;
+      const height = size * (1 - Math.abs(x) * 0.5) * (0.65 + random() * 0.35);
+      const width = 0.1 + random() * 0.08;
+      const first = positions.length / 3;
+      positions.push(x - width, 0, z, x + width, 0, z, x * 1.12 + (random() - 0.5) * 0.12, height, z + 0.4 * height);
+      colors.push(1, 1, 1, 0.9, 1, 1, 1, 0.9, 1, 1, 1, 0);
+      indices.push(first, first + 1, first + 2);
+    }
+  }
+  return createFlatMesh(name, scene, positions, colors, indices);
+}
+
 function createFlatMesh(name: string, scene: Scene, positions: number[], colors: number[], indices: number[]): Mesh {
   const mesh = new Mesh(name, scene);
   const data = new VertexData();

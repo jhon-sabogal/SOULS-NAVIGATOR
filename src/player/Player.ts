@@ -14,6 +14,8 @@ export interface PlayerInput extends Pick<MovementInput, "direction" | "isRunnin
   isResting: boolean;
   /** Hacia dónde mira la cámara: ahí se lanzan los hechizos si no hay objetivo fijado. */
   aimDirection: Vector3;
+  /** Rival al que van los golpes: el fijado o, si no hay, el que quede delante. */
+  swingTarget: CharacterBody | null;
 }
 
 /** Jugador: un nodo con origen en los pies y, colgado de él, el modelo que gira y se anima. */
@@ -83,8 +85,14 @@ export class Player implements CharacterBody {
   }
 
   public update(dt: number, input: PlayerInput): void {
-    const { combat } = this;
-    combat.update(dt, input.direction, this.facing);
+    const { combat, position } = this;
+    const { direction, swingTarget } = input;
+    combat.update(dt, {
+      direction,
+      facing: this.facing,
+      isSprinting: input.isRunning && this.speed > GameConfig.player.walkSpeed * 1.15,
+      targetDistance: swingTarget && getGroundDistance(position, swingTarget.position) - swingTarget.radius,
+    });
     const isRolling = combat.dodge.kind === "roll";
     const isRunning = this.tryRun(dt, input);
     this.movement.update(dt, {
@@ -93,7 +101,7 @@ export class Player implements CharacterBody {
       faceTarget: isRolling ? null : this.getFaceTarget(input),
       isRunning,
       speedMultiplier: combat.speedMultiplier,
-      canTurn: combat.canTurn,
+      turnMultiplier: combat.turnMultiplier,
       forcedVelocity: combat.getForcedVelocity(this.facing),
     });
     if (dt > 0) this.animate(dt, input);
@@ -111,10 +119,11 @@ export class Player implements CharacterBody {
     this.animator.playDeflect();
   }
 
-  /** Reacción a un golpe recibido; el daño ya se ha aplicado. */
-  public onHit(): void {
+  /** Reacción a un golpe recibido; el daño ya se ha aplicado. `push` es el empujón, en m/s. */
+  public onHit(push: Vector3): void {
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
     this.combat.stagger();
+    this.movement.push(push);
     if (this.stats.health.isDead) this.animator.playDeath();
     else this.animator.playStagger();
   }
@@ -166,8 +175,13 @@ export class Player implements CharacterBody {
     return true;
   }
 
-  private getFaceTarget({ faceTarget, aimDirection }: PlayerInput): Vector3 | null {
-    if (faceTarget || !this.combat.isAiming) return faceTarget;
-    return this.position.add(aimDirection);
+  private getFaceTarget({ faceTarget, aimDirection, swingTarget }: PlayerInput): Vector3 | null {
+    if (faceTarget) return faceTarget;
+    if (this.combat.isAiming) return this.position.add(aimDirection);
+    return this.combat.isAimingSwing && swingTarget ? swingTarget.position : null;
   }
+}
+
+function getGroundDistance(a: Vector3, b: Vector3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
 }

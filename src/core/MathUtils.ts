@@ -3,6 +3,12 @@ export function damp(rate: number, dt: number): number {
   return 1 - Math.exp(-rate * dt);
 }
 
+/** Paso suave de 0 a 1: arranca y termina despacio. */
+export function smoothstep(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+
 export function randomBetween({ min, max }: { min: number; max: number }): number {
   return min + Math.random() * (max - min);
 }

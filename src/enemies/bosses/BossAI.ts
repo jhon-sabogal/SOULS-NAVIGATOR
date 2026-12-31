@@ -1,3 +1,4 @@
+import { PatternPicker } from "../PatternPicker";
 import type { BossDefinition, BossPattern, BossPhase, BossStep } from "./BossTypes";
 
 export interface BossView {
@@ -6,20 +7,14 @@ export interface BossView {
   distance: number;
   /** Desvío del jugador respecto al frente del jefe, en radianes. */
   angle: number;
+  /** El jugador se está curando: castigarlo va antes que descansar. */
+  isPunishing: boolean;
 }
 
-const DEFAULT_MAX_ANGLE = 60;
-/** Peso que conserva el penúltimo patrón usado; el último no se repite. */
-const RECENT_WEIGHT = 0.4;
-
-/**
- * Elige qué patrón toca según la fase, la distancia y la posición del jugador. Varía el orden, pero
- * cada patrón es siempre idéntico, y evita repetir los recientes.
- */
+/** Elige qué patrón toca según la fase, la distancia y la posición del jugador, y cuándo descansar. */
 export class BossAI {
   private readonly patterns: Record<BossPhase, readonly BossPattern[]>;
-  private readonly cooldowns = new Map<string, number>();
-  private recent: string[] = [];
+  private readonly picker: PatternPicker<BossPattern>;
   private restTime = 0;
 
   constructor(
@@ -27,6 +22,7 @@ export class BossAI {
     private readonly random: () => number = Math.random,
   ) {
     const { patterns } = definition;
+    this.picker = new PatternPicker(random);
     this.patterns = {
       1: patterns.filter(({ phases }) => phases.includes(1)),
       2: patterns
@@ -45,31 +41,16 @@ export class BossAI {
 
   public update(dt: number): void {
     this.restTime = Math.max(0, this.restTime - dt);
-    for (const [id, time] of this.cooldowns) this.cooldowns.set(id, time - dt);
+    this.picker.update(dt);
   }
 
   /** Devuelve el patrón que debe empezar, o null si aún no toca o no hay ninguno que encaje. */
-  public choose({ phase, distance, angle }: BossView): BossPattern | null {
-    if (this.isResting) return null;
-    const available = this.patterns[phase].filter(
-      ({ id, minDistance, maxDistance, maxAngle = DEFAULT_MAX_ANGLE }) =>
-        distance >= minDistance &&
-        distance <= maxDistance &&
-        Math.abs(angle) <= (maxAngle * Math.PI) / 180 &&
-        (this.cooldowns.get(id) ?? 0) <= 0,
-    );
-    const fresh = available.filter(({ id }) => id !== this.recent[0]);
-    // Repetir es mejor que quedarse sin hacer nada.
-    const options = fresh.length > 0 ? fresh : available;
-    const weights = options.map(({ id, weight }) =>
-      id === this.recent[1] ? weight * RECENT_WEIGHT : weight,
-    );
-    let roll = this.random() * weights.reduce((sum, weight) => sum + weight, 0);
-    const chosen = options.find((_, index) => (roll -= weights[index]) < 0) ?? null;
-    if (!chosen) return null;
-    this.cooldowns.set(chosen.id, chosen.cooldownSeconds);
-    if (isSpecial(chosen)) this.delaySpecials(phase);
-    this.recent = [chosen.id, this.recent[0]];
+  public choose({ phase, distance, angle, isPunishing }: BossView): BossPattern | null {
+    if (this.isResting && !isPunishing) return null;
+    const patterns = this.patterns[phase];
+    const options = isPunishing ? patterns.filter(({ isPunish }) => isPunish) : patterns;
+    const chosen = this.picker.choose(options, distance, angle);
+    if (chosen && isSpecial(chosen)) this.delaySpecials(phase);
     return chosen;
   }
 
@@ -79,23 +60,26 @@ export class BossAI {
     this.restTime = min + (max - min) * this.random();
   }
 
+  /** Da por terminada la pausa. */
+  public hurry(): void {
+    this.restTime = 0;
+  }
+
   /** Aparta un patrón durante un tiempo, para que no aparezca nada más cambiar de fase. */
   public delay(id: string, seconds: number): void {
-    this.cooldowns.set(id, seconds);
+    this.picker.delay(id, seconds);
   }
 
   /** Entre dos especiales cualesquiera siempre hay un buen rato de combate normal. */
   private delaySpecials(phase: BossPhase): void {
     const { specialGapSeconds = 0 } = this.definition;
     for (const pattern of this.patterns[phase]) {
-      if (!isSpecial(pattern)) continue;
-      this.cooldowns.set(pattern.id, Math.max(specialGapSeconds, this.cooldowns.get(pattern.id) ?? 0));
+      if (isSpecial(pattern)) this.picker.delay(pattern.id, specialGapSeconds);
     }
   }
 
   public reset(): void {
-    this.cooldowns.clear();
-    this.recent = [];
+    this.picker.reset();
     this.restTime = 0;
   }
 }

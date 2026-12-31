@@ -47,6 +47,8 @@ export class Player {
     this.model.parent = this.collider;
     this.animator = new FighterAnimator("player", scene, shadowGenerator, this.model, {
       feetY: 0,
+      bodyHeight: height,
+      bodyRadius: radius,
       weaponHeight: height * 0.6,
       weaponLength: 1.5,
       weaponColor: new Color3(0.7, 0.72, 0.76),
@@ -67,18 +69,22 @@ export class Player {
 
   public update(dt: number, input: PlayerInput): void {
     const { combat } = this;
-    combat.update(dt);
+    combat.update(dt, input.direction, this.facing);
+    const isRolling = combat.dodge.kind === "roll";
     this.movement.update(dt, {
-      ...input,
+      // Al rodar se mira hacia donde se rueda, aunque haya un objetivo fijado.
+      direction: isRolling ? combat.dodge.direction : input.direction,
+      faceTarget: isRolling ? null : input.faceTarget,
       isRunning: input.isRunning && !combat.isBusy,
       speedMultiplier: combat.speedMultiplier,
       canTurn: combat.canTurn,
-      lungeSpeed: combat.lungeSpeed,
+      forcedVelocity: combat.getForcedVelocity(this.facing),
     });
     this.animator.update(dt, {
       attack: combat.attack,
       parryPhase: combat.parry.phase,
       isStaggered: combat.isStaggered,
+      dodge: combat.dodge,
     });
 
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);

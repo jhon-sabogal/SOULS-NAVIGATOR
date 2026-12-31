@@ -1,15 +1,15 @@
 import { GameConfig } from "@/core/GameConfig";
 
-export type GameAction = "lightAttack" | "heavyAttack" | "parry" | "lockOn";
+export type GameAction = "lightAttack" | "heavyAttack" | "parry" | "lockOn" | "dodge";
 
 /** Índices del mapeo estándar de la Gamepad API (nombres de Xbox / PlayStation). */
 const BUTTON = {
-  /** B / Círculo */
-  run: 1,
+  /** B / Círculo: toque para esquivar, mantener para correr. */
+  dodgeOrRun: 1,
 } as const;
 
 /** Distribución de Dark Souls 2. */
-const ACTION_BUTTONS: Record<GameAction, number> = {
+const ACTION_BUTTONS: Record<Exclude<GameAction, "dodge">, number> = {
   lightAttack: 5, // RB / R1
   heavyAttack: 7, // RT / R2
   parry: 6, // LT / L2
@@ -28,13 +28,18 @@ export class GamepadInput {
   private gamepad: Gamepad | null = null;
   private held = new Set<number>();
   private pressed = new Set<number>();
+  /** Tiempo que lleva pulsado el botón de esquivar o correr. */
+  private dodgeHeldTime = 0;
+  private dodgeTapped = false;
 
-  public update(): void {
+  public update(dt: number): void {
     const previousIndex = this.gamepad?.index;
     this.gamepad = this.findActiveGamepad();
     this.pressed.clear();
+    this.dodgeTapped = false;
     if (!this.gamepad) {
       this.held.clear();
+      this.dodgeHeldTime = 0;
       return;
     }
 
@@ -48,12 +53,27 @@ export class GamepadInput {
     });
 
     // Lo que ya estuviera pulsado al conectar o cambiar de mando no cuenta como acción.
-    if (this.gamepad.index !== previousIndex) return;
+    if (this.gamepad.index !== previousIndex) {
+      this.dodgeHeldTime = this.held.has(BUTTON.dodgeOrRun) ? Infinity : 0;
+      return;
+    }
     for (const index of this.held) if (!wasHeld.has(index)) this.pressed.add(index);
+    this.updateDodge(dt);
+  }
+
+  /** Como en Dark Souls, se esquiva al soltar: hasta entonces no se sabe si se quería correr. */
+  private updateDodge(dt: number): void {
+    if (this.held.has(BUTTON.dodgeOrRun)) {
+      this.dodgeHeldTime += dt;
+      return;
+    }
+    this.dodgeTapped =
+      this.dodgeHeldTime > 0 && this.dodgeHeldTime < GameConfig.gamepad.dodgeTapSeconds;
+    this.dodgeHeldTime = 0;
   }
 
   public get isRunning(): boolean {
-    return this.held.has(BUTTON.run);
+    return this.dodgeHeldTime >= GameConfig.gamepad.dodgeTapSeconds;
   }
 
   public get hasAnyButtonHeld(): boolean {
@@ -61,7 +81,7 @@ export class GamepadInput {
   }
 
   public wasActionPressed(action: GameAction): boolean {
-    return this.pressed.has(ACTION_BUTTONS[action]);
+    return action === "dodge" ? this.dodgeTapped : this.pressed.has(ACTION_BUTTONS[action]);
   }
 
   /** Stick izquierdo: x = derecha, y = adelante. */

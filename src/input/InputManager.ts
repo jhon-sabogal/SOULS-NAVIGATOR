@@ -1,7 +1,7 @@
 import { GameConfig } from "@/core/GameConfig";
 import { GamepadInput, type GameAction } from "./GamepadInput";
 
-const ACTION_KEYS: Partial<Record<GameAction, string>> = { parry: "KeyQ" };
+const ACTION_KEYS: Partial<Record<GameAction, string>> = { parry: "KeyQ", dodge: "Space" };
 
 /** 0 izquierdo, 1 central, 2 derecho. */
 const ACTION_MOUSE_BUTTONS: Partial<Record<GameAction, number>> = {
@@ -89,8 +89,8 @@ export class InputManager {
   private readonly handleContextMenu = (event: MouseEvent): void => event.preventDefault();
 
   /** Lee el mando; llamar una vez al principio de cada fotograma. */
-  public update(): void {
-    this.gamepad.update();
+  public update(dt: number): void {
+    this.gamepad.update(dt);
   }
 
   /** True mientras haya algún botón del mando pulsado. */

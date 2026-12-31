@@ -74,6 +74,14 @@ export const GameConfig = {
     impactHeight: 1.15,
     wandParryDamageLeakRatio: 0.25,
   },
+  dodge: {
+    staminaCost: 22,
+    /** Avance de la esquiva (0 a 1) a partir del cual se puede encadenar otra acción. */
+    cancelRatio: 0.8,
+    /** Tiempos en segundos desde el inicio; entre ambos los golpes no alcanzan al jugador. */
+    roll: { seconds: 0.55, distance: 4, invulnerableFrom: 0.03, invulnerableUntil: 0.4 },
+    backstep: { seconds: 0.4, distance: 2.2, invulnerableFrom: 0.03, invulnerableUntil: 0.2 },
+  },
   enemy: {
     maxHealth: 260,
     height: 1.9,
@@ -142,6 +150,8 @@ export const GameConfig = {
     stickOuterDeadZone: 0.05,
     triggerPressThreshold: 0.5,
     triggerReleaseThreshold: 0.3,
+    /** Soltar B antes de este tiempo rueda; mantenerlo más, corre. */
+    dodgeTapSeconds: 0.22,
     /** Giro de cámara con el stick a fondo, en radianes por segundo. */
     lookSpeedX: 3.2,
     lookSpeedY: 2.1,

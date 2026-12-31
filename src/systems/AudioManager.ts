@@ -3,6 +3,7 @@ import { GameConfig } from "@/core/GameConfig";
 export type SoundName =
   | "swingLight"
   | "swingHeavy"
+  | "dodge"
   | "hitLight"
   | "hitHeavy"
   | "critical"
@@ -59,6 +60,9 @@ export class AudioManager {
         break;
       case "swingHeavy":
         this.noise({ filter: "bandpass", from: 280 * pitch, to: 1100 * pitch, q: 1.1, seconds: 0.32, gain: 0.95, attack: 0.09 });
+        break;
+      case "dodge":
+        this.noise({ filter: "lowpass", from: 900 * pitch, to: 250, seconds: 0.35, gain: 0.6, attack: 0.08 });
         break;
       case "hitLight":
         this.noise({ filter: "lowpass", from: 2600, to: 300, seconds: 0.11, gain: 0.5 });

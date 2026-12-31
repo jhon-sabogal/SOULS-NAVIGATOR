@@ -120,7 +120,7 @@ export class Game {
     const { input, player, enemy, cameraController, lockOn } = this;
     const { health, stamina } = player.stats;
 
-    input.update();
+    input.update(rawDelta);
     if (input.isGamepadActive) this.audio.unlock();
 
     if (input.wasActionPressed("lockOn")) {
@@ -138,6 +138,7 @@ export class Game {
     if (input.wasActionPressed("lightAttack")) player.combat.request("light");
     if (input.wasActionPressed("heavyAttack")) player.combat.request("heavy");
     if (input.wasActionPressed("parry")) player.combat.request("parry");
+    if (input.wasActionPressed("dodge")) player.combat.request("dodge");
 
     player.update(dt, {
       direction: cameraController.toWorldDirection(input.getMoveAxis()),

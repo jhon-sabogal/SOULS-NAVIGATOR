@@ -33,6 +33,9 @@ export class CombatFeedback {
       case "swing":
         audio.play(isHeavy ? "swingHeavy" : "swingLight");
         break;
+      case "dodge":
+        audio.play("dodge");
+        break;
       case "unparryableWarning":
         audio.play("warning");
         break;

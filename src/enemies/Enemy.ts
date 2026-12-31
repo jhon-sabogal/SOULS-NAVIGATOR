@@ -70,6 +70,8 @@ export class Enemy {
     this.model.parent = this.body;
     this.animator = new FighterAnimator(id, scene, shadowGenerator, this.model, {
       feetY: -height / 2,
+      bodyHeight: height,
+      bodyRadius: radius,
       weaponHeight: height / 2 + 0.15,
       weaponLength: 1.6,
       weaponColor: new Color3(0.5, 0.48, 0.5),
@@ -206,6 +208,7 @@ export class Enemy {
       attack: this.attack,
       parryPhase: null,
       isStaggered: this.isVulnerable || this.health.isDead,
+      dodge: null,
     });
   }
 

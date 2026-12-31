@@ -8,6 +8,7 @@ import { isTargetInAttackArea } from "./HitDetection";
 
 export type CombatEventType =
   | "swing"
+  | "dodge"
   | "unparryableWarning"
   | "parrySuccess"
   | "parryFailed"
@@ -42,6 +43,9 @@ export class CombatSystem {
   public update(): void {
     if (!this.player.stats.health.isDead) {
       this.announceAttack(this.player.combat.attack, this.player.position);
+      if (this.player.combat.dodge.justStarted) {
+        this.onEvent({ type: "dodge", position: this.player.position.clone(), isHeavy: false });
+      }
     }
     for (const enemy of this.enemies) {
       if (enemy.health.isDead) continue;
@@ -106,6 +110,8 @@ export class CombatSystem {
     const { player } = this;
     const attack = enemy.attack.current;
     if (player.stats.health.isDead || !attack || enemy.attack.phase !== "active") return;
+    // No se registra como impacto: si la invulnerabilidad acaba antes que el golpe, aún alcanza.
+    if (player.combat.dodge.isInvulnerable) return;
     if (
       !isTargetInAttackArea(
         attack,

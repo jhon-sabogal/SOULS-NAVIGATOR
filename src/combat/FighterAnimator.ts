@@ -9,6 +9,7 @@ import {
 } from "@babylonjs/core";
 import { damp } from "@/core/MathUtils";
 import type { AttackRunner } from "./AttackRunner";
+import type { DodgeSystem } from "./DodgeSystem";
 import type { ParryPhase } from "./ParrySystem";
 
 /** Ángulos en radianes. El arma gira respecto al cuerpo. */
@@ -35,16 +36,21 @@ const PARRY_GUARD = pose(-0.5, -0.9, -0.06, 0.25);
 const PARRY_DEFLECT = pose(-0.9, 1.1, 0.12, -0.4);
 const PARRY_MISSED = pose(1.1, -0.5, 0.16, 0.15);
 const STAGGER = pose(1.1, 1.3, -0.35, 0.35);
+const BACKSTEP = pose(0.7, 0.4, 0.22, 0);
 const HORIZONTAL_SWING = { from: pose(0, 1.45, -0.06, 0.5), to: pose(0.15, -0.95, 0.16, -0.45) };
 const OVERHEAD_SWING = { from: pose(-2.2, 0, -0.22, 0), to: pose(0.6, 0, 0.34, 0) };
 
 const DEFLECT_SECONDS = 0.22;
 const FLINCH_LEAN = 0.22;
+/** Cuánto se encoge el cuerpo a mitad de la voltereta. */
+const ROLL_TUCK = 0.35;
 
 export interface FighterAnimationState {
   attack: AttackRunner;
   parryPhase: ParryPhase | null;
   isStaggered: boolean;
+  /** null si el personaje no puede esquivar. */
+  dodge: DodgeSystem | null;
 }
 
 /**
@@ -64,7 +70,14 @@ export class FighterAnimator {
     scene: Scene,
     shadowGenerator: ShadowGenerator,
     parent: TransformNode,
-    options: { feetY: number; weaponHeight: number; weaponLength: number; weaponColor: Color3 },
+    private readonly options: {
+      feetY: number;
+      bodyHeight: number;
+      bodyRadius: number;
+      weaponHeight: number;
+      weaponLength: number;
+      weaponColor: Color3;
+    },
   ) {
     this.root = new TransformNode(`${name}Pose`, scene);
     this.root.parent = parent;
@@ -95,7 +108,9 @@ export class FighterAnimator {
     this.deflectTime = Math.max(0, this.deflectTime - dt);
     this.flinch *= 1 - damp(12, dt);
 
-    if (state.attack.current) this.animateAttack(dt, state.attack);
+    const dodge = state.dodge?.kind ?? null;
+    if (dodge) this.approach(dodge === "roll" ? REST : BACKSTEP, damp(25, dt));
+    else if (state.attack.current) this.animateAttack(dt, state.attack);
     else if (state.isStaggered) this.approach(STAGGER, damp(18, dt));
     else if (this.deflectTime > 0) this.approach(PARRY_DEFLECT, damp(40, dt));
     else if (state.parryPhase === "window") this.approach(PARRY_GUARD, damp(45, dt));
@@ -103,6 +118,7 @@ export class FighterAnimator {
     else this.approach(REST, damp(12, dt));
 
     this.applyPose();
+    if (state.dodge && dodge === "roll") this.applyRoll(state.dodge.progress);
   }
 
   /** Desvío del arma rival tras un parry exitoso. */
@@ -156,5 +172,25 @@ export class FighterAnimator {
     const { weaponPitch, weaponYaw, lean, twist } = this.current;
     this.weaponPivot.rotation.set(weaponPitch, weaponYaw, 0);
     this.root.rotation.set(lean - this.flinch, twist, 0);
+    this.root.position.set(0, this.options.feetY, 0);
+    this.root.scaling.y = 1;
+  }
+
+  /** Voltereta completa alrededor del centro del cuerpo, encogido y sin hundirse en el suelo. */
+  private applyRoll(progress: number): void {
+    const { feetY, bodyHeight, bodyRadius } = this.options;
+    const angle = progress * Math.PI * 2;
+    const stretch = 1 - ROLL_TUCK * Math.sin(progress * Math.PI);
+    const halfHeight = (bodyHeight / 2) * stretch;
+    const centerY = Math.max(0, halfHeight - bodyRadius) * Math.abs(Math.cos(angle)) + bodyRadius;
+
+    this.root.rotation.set(angle, 0, 0);
+    this.root.scaling.y = stretch;
+    // El nodo tiene su origen en los pies: se desplaza para que el giro sea sobre el centro.
+    this.root.position.set(
+      0,
+      feetY + centerY - Math.cos(angle) * halfHeight,
+      -Math.sin(angle) * halfHeight,
+    );
   }
 }

@@ -1,18 +1,22 @@
+import { Vector3 } from "@babylonjs/core";
 import { AttackRunner } from "@/combat/AttackRunner";
+import type { AttackDefinition } from "@/combat/AttackTypes";
+import { DodgeSystem } from "@/combat/DodgeSystem";
 import { ParrySystem } from "@/combat/ParrySystem";
 import { GameConfig } from "@/core/GameConfig";
 import type { PlayerStats } from "./PlayerStats";
 import { PlayerWeapons } from "./PlayerWeapons";
 
-export type CombatAction = "light" | "heavy" | "parry";
+export type CombatAction = "light" | "heavy" | "parry" | "dodge";
 
 /**
- * Acciones de combate del jugador: ataque normal, ataque fuerte y parry.
+ * Acciones de combate del jugador: ataque normal, ataque fuerte, parry y esquiva.
  * Una acción pedida mientras se está ocupado se recuerda un instante y sale en cuanto se puede.
  */
 export class PlayerCombat {
   public readonly attack = new AttackRunner();
   public readonly parry = new ParrySystem();
+  public readonly dodge = new DodgeSystem();
   public readonly weapons = new PlayerWeapons();
   private staggerTime = 0;
   private buffered: { action: CombatAction; timeLeft: number } | null = null;
@@ -24,25 +28,32 @@ export class PlayerCombat {
   }
 
   public get isBusy(): boolean {
-    return this.isStaggered || this.attack.current !== null || this.parry.isBusy;
+    return (
+      this.isStaggered ||
+      this.attack.current !== null ||
+      this.parry.isBusy ||
+      this.dodge.kind !== null
+    );
   }
 
-  /** Puede empezar otra acción: libre, o en el tramo final de la recuperación de un ataque. */
+  /** Puede empezar otra acción: libre, o en el tramo final de un ataque o de una esquiva. */
   private get canAct(): boolean {
     if (!this.isBusy) return true;
+    if (this.isStaggered || this.parry.isBusy) return false;
+    if (this.dodge.kind) return this.dodge.progress >= GameConfig.dodge.cancelRatio;
     return (
-      !this.isStaggered &&
-      !this.parry.isBusy &&
       this.attack.phase === "recovery" &&
       this.attack.phaseProgress >= GameConfig.combat.recoveryCancelRatio
     );
   }
 
-  /** Velocidad del paso adelante que acompaña al golpe, en m/s. */
-  public get lungeSpeed(): number {
+  /** Desplazamiento impuesto por la esquiva o por el paso adelante de un golpe; null si no hay. */
+  public getForcedVelocity(facing: number): Vector3 | null {
+    if (this.dodge.kind) return this.dodge.direction.scale(this.dodge.speed);
     const attack = this.attack.current;
-    if (!attack?.lungeDistance || this.attack.phase !== "active") return 0;
-    return attack.lungeDistance / attack.activeSeconds;
+    if (!attack?.lungeDistance || this.attack.phase !== "active") return null;
+    const speed = attack.lungeDistance / attack.activeSeconds;
+    return new Vector3(Math.sin(facing) * speed, 0, Math.cos(facing) * speed);
   }
 
   /** Cuánto se puede mover el jugador según lo que esté haciendo. */
@@ -56,6 +67,7 @@ export class PlayerCombat {
   /** Durante la preparación aún se puede corregir la dirección del golpe; después no. */
   public get canTurn(): boolean {
     if (this.stats.health.isDead || this.isStaggered) return false;
+    if (this.dodge.kind) return this.dodge.kind === "roll";
     return this.attack.current === null || this.attack.phase === "windup";
   }
 
@@ -63,16 +75,18 @@ export class PlayerCombat {
     this.buffered = { action, timeLeft: GameConfig.combat.inputBufferSeconds };
   }
 
-  public update(dt: number): void {
+  /** `direction` y `facing` son el movimiento pedido y la orientación actuales, para la esquiva. */
+  public update(dt: number, direction: Vector3, facing: number): void {
     if (this.stats.health.isDead) return;
     this.staggerTime = Math.max(0, this.staggerTime - dt);
     this.attack.update(dt);
     this.parry.update(dt);
+    this.dodge.update(dt);
     this.stats.stamina.update(dt);
 
     if (!this.buffered) return;
     if (this.canAct) {
-      this.perform(this.buffered.action);
+      this.perform(this.buffered.action, direction, facing);
       this.buffered = null;
       return;
     }
@@ -89,20 +103,34 @@ export class PlayerCombat {
   public reset(): void {
     this.attack.cancel();
     this.parry.cancel();
+    this.dodge.cancel();
     this.buffered = null;
     this.staggerTime = 0;
   }
 
-  private perform(action: CombatAction): void {
-    const { stamina } = this.stats;
-    if (action === "parry") {
-      if (stamina.trySpend(GameConfig.combat.parryStaminaCost)) {
-        this.attack.cancel();
-        this.parry.start();
-      }
-      return;
+  private perform(action: CombatAction, direction: Vector3, facing: number): void {
+    const attack =
+      action === "light" || action === "heavy" ? this.weapons.active.attacks?.[action] : undefined;
+    const cost = this.getStaminaCost(action, attack);
+    if (cost === null || !this.stats.stamina.trySpend(cost)) return;
+
+    // Puede venir encadenada: se corta lo que quedara de la acción anterior.
+    this.attack.cancel();
+    this.dodge.cancel();
+    if (attack) this.attack.start(attack);
+    else if (action === "parry") this.parry.start();
+    else this.dodge.start(direction, facing);
+  }
+
+  /** null si la acción no está disponible con el arma actual. */
+  private getStaminaCost(action: CombatAction, attack?: AttackDefinition): number | null {
+    switch (action) {
+      case "parry":
+        return GameConfig.combat.parryStaminaCost;
+      case "dodge":
+        return GameConfig.dodge.staminaCost;
+      default:
+        return attack?.staminaCost ?? null;
     }
-    const attack = this.weapons.active.attacks?.[action];
-    if (attack && stamina.trySpend(attack.staminaCost)) this.attack.start(attack);
   }
 }

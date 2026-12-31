@@ -117,6 +117,12 @@ export class Player {
     if (this.stats.health.isDead) this.model.rotation.x = -Math.PI / 2;
   }
 
+  /** Recupera vida, stamina, pociones y enfriamientos; la definitiva se conserva. */
+  public rest(): void {
+    this.stats.reset();
+    this.combat.rest();
+  }
+
   public respawn(): void {
     this.stats.reset();
     this.combat.reset();

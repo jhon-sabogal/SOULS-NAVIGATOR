@@ -10,6 +10,8 @@ import type { CombatEvent, CombatEventType } from "./CombatEvents";
 import { DamageSystem } from "./DamageSystem";
 import { isTargetInAttackArea } from "./HitDetection";
 
+const isMelee = (attack: AttackDefinition): boolean => !attack.spell && !attack.usesPotion;
+
 /** Resuelve los golpes entre el jugador y los enemigos y avisa de lo ocurrido mediante eventos. */
 export class CombatSystem {
   private readonly damage = new DamageSystem();
@@ -36,6 +38,7 @@ export class CombatSystem {
     if (!this.player.stats.health.isDead) {
       this.announcePlayerActions();
       this.castSpells();
+      this.drinkPotion();
     }
     this.spellCaster.update(dt);
     for (const enemy of this.enemies) {
@@ -77,7 +80,7 @@ export class CombatSystem {
     if (runner.justStarted && !attack.isParryable) {
       this.onEvent({ ...event, type: "unparryableWarning" });
     }
-    if (runner.newHits > 0 && !attack.spell) {
+    if (runner.newHits > 0 && isMelee(attack)) {
       // Las ráfagas suenan como golpes ligeros, uno por estocada.
       this.onEvent({ ...event, isHeavy: event.isHeavy && !attack.hitCount, type: "swing" });
     }
@@ -90,6 +93,13 @@ export class CombatSystem {
     for (let i = 0; i < attack.newHits; i++) {
       this.spellCaster.cast(attack.current.spell, attack.current, this.castIndex++);
     }
+  }
+
+  private drinkPotion(): void {
+    const { attack, potions } = this.player.combat;
+    if (!attack.current?.usesPotion || attack.newHits === 0 || !potions.tryConsume()) return;
+    this.player.stats.health.heal(GameConfig.potions.healAmount);
+    this.emitAtPlayer("potionDrunk");
   }
 
   private applyBurn(enemy: Enemy, dt: number): void {
@@ -113,7 +123,7 @@ export class CombatSystem {
     const { player } = this;
     const { attack } = player.combat;
     if (player.stats.health.isDead || enemy.health.isDead) return;
-    if (!attack.current || attack.current.spell || attack.phase !== "active") return;
+    if (!attack.current || !isMelee(attack.current) || attack.phase !== "active") return;
     const { radius } = GameConfig.enemy;
     if (
       !isTargetInAttackArea(

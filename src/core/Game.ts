@@ -11,10 +11,15 @@ import { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { Player } from "@/player/Player";
 import type { CombatAction } from "@/player/PlayerCombat";
 import { WEAPON_ORDER } from "@/player/PlayerWeapons";
+import { ProgressionSystem } from "@/progression/ProgressionSystem";
 import { AudioManager } from "@/systems/AudioManager";
 import { CombatFeedback } from "@/systems/CombatFeedback";
+import { SaveManager } from "@/systems/SaveManager";
 import { VFXManager } from "@/systems/VFXManager";
 import { HUD } from "@/ui/HUD";
+import { RestMenu } from "@/ui/RestMenu";
+import { Checkpoint } from "@/world/Checkpoint";
+import { ExperienceOrb } from "@/world/ExperienceOrb";
 import { GameConfig } from "./GameConfig";
 import { SceneManager } from "./SceneManager";
 import { TimeController } from "./TimeController";
@@ -24,6 +29,7 @@ const COMBAT_ACTIONS: readonly [GameAction, CombatAction][] = [
   ["heavyAttack", "heavy"],
   ["electricity", "electricity"],
   ["heal", "heal"],
+  ["potion", "potion"],
   ["ultimate", "ultimate"],
   ["parry", "parry"],
   ["dodge", "dodge"],
@@ -46,6 +52,11 @@ export class Game {
   private readonly audio = new AudioManager();
   private readonly vfx: VFXManager;
   private readonly feedback: CombatFeedback;
+  private readonly progression: ProgressionSystem;
+  private readonly restMenu: RestMenu;
+  private readonly checkpoint: Checkpoint;
+  private readonly experienceOrb: ExperienceOrb;
+  private saveFailed = false;
   private playerRespawnTimer = 0;
   private enemyRespawnTimer = 0;
   private readonly timeController = new TimeController();
@@ -84,6 +95,20 @@ export class Game {
       this.handleCombatEvent,
     );
 
+    this.progression = new ProgressionSystem(
+      this.player.stats,
+      new SaveManager(),
+      this.handleSaveError,
+    );
+    this.restMenu = new RestMenu(this.progression, {
+      onUpgrade: () => this.audio.play("levelUp"),
+      onRefused: () => this.audio.play("refused"),
+      onClose: () => this.input.exitMenu(),
+    });
+    const { x, y, z } = GameConfig.checkpoint.position;
+    this.checkpoint = new Checkpoint(scene, new Vector3(x, y, z));
+    this.experienceOrb = new ExperienceOrb(scene);
+
     this.onResize = () => this.engine.resize();
     window.addEventListener("resize", this.onResize);
     window.addEventListener("gamepadconnected", this.handleGamepadConnected);
@@ -121,12 +146,19 @@ export class Game {
       this.vfx.prepare(),
       this.lockOn.prepare(),
       this.projectiles.prepare(),
+      this.experienceOrb.prepare(),
     ]);
     // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
     const timeout = new Promise((resolve) => {
       setTimeout(resolve, GameConfig.rendering.maxLoadingMilliseconds);
     });
+    // Se espera siempre a la partida: empezar sin ella acabaría sobrescribiéndola.
+    const loaded = this.progression.load().catch((error: unknown) => {
+      this.handleSaveError(error);
+      return false;
+    });
     await Promise.race([ready, timeout]);
+    if (await loaded) this.hud.showMessage("Partida cargada", "#f0e9d8", 2);
 
     this.engine.runRenderLoop(() => {
       const rawDelta = Math.min(
@@ -146,6 +178,14 @@ export class Game {
 
     input.update(rawDelta);
     if (input.isGamepadActive) this.audio.unlock();
+
+    // Con el menú abierto el juego queda en pausa.
+    if (this.restMenu.isOpen) {
+      this.restMenu.update(input);
+      this.updateHUD(rawDelta);
+      input.endFrame();
+      return;
+    }
 
     if (input.wasActionPressed("lockOn")) {
       lockOn.toggleLock(player.position, enemy.health.isDead ? [] : [enemy.body]);
@@ -170,13 +210,64 @@ export class Game {
     enemy.update(dt, health.isDead ? null : player.position);
     this.combat.update(dt);
     this.updateRespawn(dt);
+    this.updateWorld(dt);
 
     cameraController.follow(rawDelta, player.position);
     this.vfx.update(rawDelta);
-    this.hud.update(rawDelta, player, enemy.isEngaged ? enemy.health : null);
+    this.updateHUD(rawDelta);
 
     input.endFrame();
   }
+
+  private updateHUD(rawDelta: number): void {
+    const { player, progression, enemy } = this;
+    this.hud.update(rawDelta, player, progression, enemy.isEngaged ? enemy.health : null);
+  }
+
+  /** Punto de descanso y experiencia perdida. */
+  private updateWorld(dt: number): void {
+    const { player, progression, checkpoint, hud } = this;
+    checkpoint.update(dt);
+
+    if (!player.stats.health.isDead) {
+      const recovered = progression.tryRecover(player.position);
+      if (recovered > 0) {
+        this.audio.play("experience");
+        this.vfx.playImpact("heal", player.position.add(new Vector3(0, 1, 0)));
+        hud.showMessage(`Experiencia recuperada: ${recovered}`, "#9dffb5", 2);
+      }
+    }
+    this.experienceOrb.update(dt, progression.death.dropped?.position ?? null);
+
+    const canRest = !player.stats.health.isDead && checkpoint.isInReach(player.position);
+    hud.setPrompt(canRest ? "G / botón A: descansar" : null);
+    if (canRest && this.input.wasActionPressed("interact")) this.rest();
+  }
+
+  private rest(): void {
+    const { player, enemy, hud } = this;
+    if (enemy.isEngaged) {
+      this.audio.play("refused");
+      hud.showMessage("No puedes descansar en combate", "#cfc7b4");
+      return;
+    }
+    player.rest();
+    this.combat.reset();
+    this.lockOn.clear();
+    enemy.respawn();
+    this.progression.save();
+    this.audio.play("rest");
+    hud.setPrompt(null);
+    this.input.enterMenu();
+    this.restMenu.open();
+  }
+
+  private readonly handleSaveError = (error: unknown): void => {
+    console.error("No se pudo acceder a la partida guardada:", error);
+    if (this.saveFailed) return;
+    this.saveFailed = true;
+    this.hud.showMessage("No se puede guardar la partida en este navegador", "#ff6b5e", 5);
+  };
 
   private requestActions(): void {
     const { input } = this;
@@ -201,12 +292,16 @@ export class Game {
     if (event.type === "enemyDied") {
       this.lockOn.clear();
       this.enemyRespawnTimer = GameConfig.enemy.respawnSeconds;
+      const { experience } = GameConfig.enemy;
+      this.progression.gain(experience);
+      this.hud.showMessage(`Enemigo derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
     } else if (event.type === "playerDied") {
       this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
+      this.progression.loseExperience(this.player.position);
     }
   };
 
-  /** Reinicio provisional para poder seguir practicando; la muerte real llega en la etapa 6. */
+  /** El jugador vuelve al punto de descanso; el enemigo de prueba reaparece para seguir practicando. */
   private updateRespawn(dt: number): void {
     const { player, enemy } = this;
     if (player.stats.health.isDead) {
@@ -228,6 +323,7 @@ export class Game {
 
   public dispose(): void {
     this.hud.dispose();
+    this.restMenu.dispose();
     this.audio.dispose();
     this.vfx.dispose();
     window.removeEventListener("resize", this.onResize);

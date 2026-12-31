@@ -4,7 +4,7 @@ export type AttackKind = "light" | "heavy" | "special" | "ultimate";
 
 export type AttackPhase = "windup" | "active" | "recovery";
 
-export type AttackAnimation = "slash" | "overhead" | "thrust" | "cast";
+export type AttackAnimation = "slash" | "overhead" | "thrust" | "cast" | "drink";
 
 export interface AttackDefinition {
   id: string;
@@ -28,6 +28,8 @@ export interface AttackDefinition {
   stunSeconds?: number;
   /** Si se indica, lanza este hechizo en vez de golpear cuerpo a cuerpo. */
   spell?: SpellType;
+  /** Bebe una poción en vez de golpear. */
+  usesPotion?: boolean;
   /** Si se omite: tajo para los ataques normales y golpe desde arriba para el resto. */
   animation?: AttackAnimation;
   isParryable: boolean;

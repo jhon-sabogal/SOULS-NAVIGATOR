@@ -43,6 +43,7 @@ const SWINGS: Record<AttackAnimation, { from: Pose; to: Pose }> = {
   slash: { from: pose(0, 1.45, -0.06, 0.5), to: pose(0.15, -0.95, 0.16, -0.45) },
   overhead: { from: pose(-2.2, 0, -0.22, 0), to: pose(0.6, 0, 0.34, 0) },
   thrust: { from: pose(0, 0.15, -0.08, 0.55, -0.55), to: pose(0, 0.1, 0.26, -0.3, 0.6) },
+  drink: { from: pose(1.2, 1.2, -0.3, 0.1), to: pose(1.2, 1.2, -0.38, 0.1) },
   cast: { from: pose(-1.5, 0.3, -0.12, 0.2), to: pose(-0.05, 0, 0.14, -0.1, 0.25) },
 };
 

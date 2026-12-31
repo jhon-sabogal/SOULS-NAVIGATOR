@@ -13,7 +13,13 @@ export type GameAction =
   | "rapier"
   | "wand"
   | "nextWeapon"
-  | "previousWeapon";
+  | "previousWeapon"
+  | "potion"
+  | "interact"
+  | "menuUp"
+  | "menuDown"
+  | "confirm"
+  | "cancel";
 
 /** Índices del mapeo estándar de la Gamepad API (nombres de Xbox / PlayStation). */
 const BUTTON = {
@@ -27,7 +33,13 @@ const ACTION_BUTTONS: Partial<Record<GameAction, number>> = {
   heavyAttack: 7, // RT / R2
   parry: 6, // LT / L2
   lockOn: 11, // pulsar el stick derecho / R3
-  heal: 2, // X / Cuadrado
+  potion: 2, // X / Cuadrado
+  heal: 12, // cruceta arriba
+  interact: 0, // A / Cruz
+  menuUp: 12,
+  menuDown: 13,
+  confirm: 0,
+  cancel: 1,
   ultimate: 3, // Y / Triángulo
   electricity: 4, // LB / L1
   previousWeapon: 14, // cruceta izquierda
@@ -88,6 +100,11 @@ export class GamepadInput {
     this.dodgeTapped =
       this.dodgeHeldTime > 0 && this.dodgeHeldTime < GameConfig.gamepad.dodgeTapSeconds;
     this.dodgeHeldTime = 0;
+  }
+
+  /** Al soltar B no se esquivará: ya se ha usado para otra cosa, como cerrar un menú. */
+  public ignoreHeldDodge(): void {
+    if (this.dodgeHeldTime > 0) this.dodgeHeldTime = Infinity;
   }
 
   public get isRunning(): boolean {

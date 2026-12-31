@@ -13,6 +13,7 @@ export type CombatEventType =
   | "lightningBolt"
   | "burnTick"
   | "playerHealed"
+  | "potionDrunk"
   | "ultimateReady"
   | "ultimateStart"
   | "ultimateSlam"

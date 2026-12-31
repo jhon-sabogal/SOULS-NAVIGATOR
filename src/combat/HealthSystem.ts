@@ -2,8 +2,19 @@
 export class HealthSystem {
   private value: number;
 
-  constructor(public readonly max: number) {
-    this.value = max;
+  constructor(private maximum: number) {
+    this.value = maximum;
+  }
+
+  public get max(): number {
+    return this.maximum;
+  }
+
+  /** Cambia el máximo; lo que aumente también se suma a la vida actual. */
+  public setMax(max: number): void {
+    const increase = Math.max(0, max - this.maximum);
+    this.maximum = max;
+    if (!this.isDead) this.value = Math.min(max, this.value + increase);
   }
 
   public get current(): number {

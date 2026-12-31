@@ -5,19 +5,20 @@ import { DodgeSystem } from "@/combat/DodgeSystem";
 import { ParrySystem } from "@/combat/ParrySystem";
 import { UltimateSystem } from "@/combat/UltimateSystem";
 import { GameConfig } from "@/core/GameConfig";
+import { DRINK_POTION, PotionSystem } from "@/magic/PotionSystem";
 import { SpellSystem } from "@/magic/SpellSystem";
 import type { PlayerStats } from "./PlayerStats";
 import { PlayerWeapons } from "./PlayerWeapons";
 
-type AttackAction = "light" | "heavy" | "ultimate" | "electricity" | "heal";
+type AttackAction = "light" | "heavy" | "ultimate" | "electricity" | "heal" | "potion";
 
 export type CombatAction = AttackAction | "parry" | "dodge";
 
 /** Por qué no se pudo hacer lo pedido. */
-export type ActionRefusal = "needsWand" | "cooldown" | "fullHealth" | "ultimateNotReady";
+export type ActionRefusal = "needsWand" | "cooldown" | "fullHealth" | "ultimateNotReady" | "noPotions";
 
 /**
- * Acciones de combate del jugador: ataques, hechizos, definitiva, parry, esquiva y cambio de arma.
+ * Acciones de combate del jugador: ataques, hechizos, definitiva, pociones, parry, esquiva y cambio de arma.
  * Una acción pedida mientras se está ocupado se recuerda un instante y sale en cuanto se puede.
  */
 export class PlayerCombat {
@@ -27,6 +28,7 @@ export class PlayerCombat {
   public readonly weapons = new PlayerWeapons();
   public readonly spells = new SpellSystem();
   public readonly ultimate = new UltimateSystem();
+  public readonly potions = new PotionSystem();
   private staggerTime = 0;
   private buffered: { action: CombatAction; timeLeft: number } | null = null;
   private refusal: ActionRefusal | null = null;
@@ -90,6 +92,7 @@ export class PlayerCombat {
   public get speedMultiplier(): number {
     if (this.stats.health.isDead || this.isStaggered) return 0;
     const { moveSpeedMultiplier, attackMoveMultiplier } = this.weapons.active.stats;
+    if (this.attack.current?.usesPotion) return GameConfig.potions.moveMultiplier;
     if (this.attack.current) return moveSpeedMultiplier * attackMoveMultiplier;
     return moveSpeedMultiplier * (this.parry.isBusy ? GameConfig.combat.parryMoveMultiplier : 1);
   }
@@ -135,10 +138,16 @@ export class PlayerCombat {
     this.staggerTime = GameConfig.combat.playerStaggerSeconds;
   }
 
-  /** Vuelve al estado inicial tras morir; se conserva el arma elegida. */
-  public reset(): void {
+  /** Descansar: deja lista toda la magia y las pociones. */
+  public rest(): void {
     this.interrupt();
     this.spells.reset();
+    this.potions.refill();
+  }
+
+  /** Vuelve al estado inicial tras morir; se conserva el arma elegida. */
+  public reset(): void {
+    this.rest();
     this.ultimate.reset();
   }
 
@@ -191,14 +200,17 @@ export class PlayerCombat {
     const attack = this.getAttack(action);
     this.refusal = this.getRefusal(action, attack);
     if (!attack || this.refusal) return;
-    // La definitiva se paga con su barra, así que también sale estando agotado.
-    if (!(action === "ultimate" ? this.ultimate.trySpend() : stamina.trySpend(attack.staminaCost))) {
-      return;
-    }
+    if (!this.tryPay(action, attack)) return;
     this.cancelPrevious();
     this.attack.start(attack);
     this.comboIndex =
       action === "light" ? (this.comboIndex + 1) % this.weapons.active.attacks.light.length : 0;
+  }
+
+  /** La definitiva se paga con su barra y la poción al beberla: ambas salen aun estando agotado. */
+  private tryPay(action: AttackAction, attack: AttackDefinition): boolean {
+    if (action === "ultimate") return this.ultimate.trySpend();
+    return action === "potion" || this.stats.stamina.trySpend(attack.staminaCost);
   }
 
   /** La acción puede venir encadenada: se corta lo que quedara de la anterior. */
@@ -209,6 +221,7 @@ export class PlayerCombat {
 
   private getAttack(action: CombatAction): AttackDefinition | undefined {
     if (action === "parry" || action === "dodge") return undefined;
+    if (action === "potion") return DRINK_POTION;
     const { attacks } = this.weapons.active;
     return action === "light" ? attacks.light[this.comboIndex] : attacks[action];
   }
@@ -220,7 +233,9 @@ export class PlayerCombat {
     if (!attack) return "needsWand";
     if (action === "ultimate") return this.ultimate.isReady ? null : "ultimateNotReady";
     if (attack.spell && this.spells.getCooldown(attack.spell) > 0) return "cooldown";
+    if (action !== "heal" && action !== "potion") return null;
+    if (action === "potion" && this.potions.remaining === 0) return "noPotions";
     const { health } = this.stats;
-    return attack.spell === "heal" && health.current >= health.max ? "fullHealth" : null;
+    return health.current >= health.max ? "fullHealth" : null;
   }
 }

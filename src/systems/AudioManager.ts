@@ -19,6 +19,10 @@ export type SoundName =
   | "burn"
   | "lightning"
   | "heal"
+  | "potion"
+  | "rest"
+  | "levelUp"
+  | "experience"
   | "ultimateReady"
   | "ultimateStart"
   | "ultimateSlam"
@@ -133,6 +137,22 @@ export class AudioManager {
       case "heal":
         this.tone({ from: 392, to: 523, seconds: 0.7, gain: 0.25 });
         this.tone({ from: 587, to: 784, seconds: 0.9, gain: 0.2 });
+        break;
+      case "potion":
+        this.tone({ from: 320, to: 560, seconds: 0.18, gain: 0.25 });
+        this.tone({ from: 440, to: 660, seconds: 0.6, gain: 0.2 });
+        break;
+      case "rest":
+        this.noise({ filter: "lowpass", from: 500, to: 1600, seconds: 0.9, gain: 0.3, attack: 0.3 });
+        this.tone({ from: 262, to: 330, seconds: 1.2, gain: 0.22 });
+        break;
+      case "levelUp":
+        this.tone({ type: "triangle", from: 392, seconds: 0.4, gain: 0.22 });
+        this.tone({ type: "triangle", from: 587, seconds: 0.7, gain: 0.2 });
+        this.tone({ type: "triangle", from: 784, seconds: 1, gain: 0.18 });
+        break;
+      case "experience":
+        this.tone({ from: 660, to: 990, seconds: 0.45, gain: 0.22 });
         break;
       case "ultimateReady":
         this.tone({ type: "triangle", from: 523, seconds: 0.5, gain: 0.22 });

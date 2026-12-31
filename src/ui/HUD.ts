@@ -1,7 +1,9 @@
 import type { HealthSystem } from "@/combat/HealthSystem";
+import { GameConfig } from "@/core/GameConfig";
 import { SPELLS } from "@/magic/Spells";
 import type { Player } from "@/player/Player";
 import { WEAPON_ORDER } from "@/player/PlayerWeapons";
+import type { ProgressionSystem } from "@/progression/ProgressionSystem";
 import type { SpellType, WeaponType } from "@/types";
 
 const STYLES = `
@@ -10,8 +12,7 @@ const STYLES = `
 .hud-enemy { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); width: min(520px, 70vw); }
 .hud-enemy p { margin-bottom: 4px; font-size: 16px; text-shadow: 0 1px 3px #000; }
 .hud-bar { height: 14px; background: rgba(10, 12, 16, 0.75); border: 1px solid rgba(240, 233, 216, 0.45); }
-.hud-player .hud-bar { width: 280px; }
-.hud-player .hud-bar.thin { height: 8px; width: 200px; }
+.hud-bar.thin { height: 8px; width: 200px; }
 .hud-fill { height: 100%; width: 100%; }
 .hud-health { background: #a83232; }
 .hud-stamina { background: #4f9150; }
@@ -24,10 +25,15 @@ const STYLES = `
 .hud-slot b { margin-right: 5px; color: #ffd98a; }
 .hud-slot.active { opacity: 1; border-color: #ffd98a; }
 .hud-cooldown { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; background: rgba(120, 150, 200, 0.5); }
+.hud-progress { position: absolute; right: 24px; bottom: 24px; text-align: right; font-size: 18px; text-shadow: 0 1px 3px #000; }
+.hud-prompt { position: absolute; bottom: 22%; width: 100%; text-align: center; font-size: 19px; text-shadow: 0 1px 4px #000; }
 .hud-message { position: absolute; top: 24%; width: 100%; text-align: center; font-size: 30px;
   text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity 0.25s; }
 .hud-message.visible { opacity: 1; transition: none; }
 `;
+
+/** Longitud en píxeles de las barras sin mejoras. */
+const BAR_WIDTH = 280;
 
 const WEAPON_LABELS: Record<WeaponType, string> = {
   greatsword: "Espada",
@@ -39,7 +45,7 @@ const SPELL_KEYS: readonly [SpellType, string][] = [
   ["projectile", "Clic izq."],
   ["fire", "Clic der."],
   ["electricity", "F"],
-  ["heal", "E"],
+  ["heal", "C"],
 ];
 
 interface SpellSlot {
@@ -57,6 +63,10 @@ export class HUD {
   private readonly weaponSlots = new Map<WeaponType, HTMLElement>();
   private readonly spellRow: HTMLElement;
   private readonly spellSlots = new Map<SpellType, SpellSlot>();
+  private readonly potionSlot: HTMLElement;
+  private readonly potionCount = document.createElement("span");
+  private readonly progress: HTMLElement;
+  private readonly prompt: HTMLElement;
   private readonly enemyHealth: HTMLElement;
   private readonly enemyPanel: HTMLElement;
   private readonly message: HTMLElement;
@@ -76,6 +86,8 @@ export class HUD {
     WEAPON_ORDER.forEach((type, index) => {
       this.weaponSlots.set(type, this.addSlot(weaponRow, String(index + 1), WEAPON_LABELS[type]));
     });
+    this.potionSlot = this.addSlot(weaponRow, "E", "Poción ×");
+    this.potionSlot.append(this.potionCount);
     this.spellRow = this.addElement(playerPanel, "hud-slots");
     for (const [spell, key] of SPELL_KEYS) {
       const element = this.addSlot(this.spellRow, key, SPELLS[spell].name);
@@ -87,6 +99,8 @@ export class HUD {
     enemyName.textContent = "Enemigo de prueba";
     this.enemyPanel.append(enemyName);
     this.enemyHealth = this.addBar(this.enemyPanel, "hud-health");
+    this.progress = this.addElement(this.root, "hud-progress");
+    this.prompt = this.addElement(this.root, "hud-prompt");
     this.message = this.addElement(this.root, "hud-message");
     document.body.append(this.root);
   }
@@ -98,10 +112,25 @@ export class HUD {
     this.messageTime = seconds;
   }
 
+  /** Indica una acción disponible aquí, o la oculta si es null. */
+  public setPrompt(text: string | null): void {
+    this.setText(this.prompt, text ?? "");
+  }
+
   /** `enemyHealth` es null si no hay ningún enemigo combatiendo. */
-  public update(dt: number, { stats, combat }: Player, enemyHealth: HealthSystem | null): void {
+  public update(
+    dt: number,
+    { stats, combat }: Player,
+    { levels, experience }: ProgressionSystem,
+    enemyHealth: HealthSystem | null,
+  ): void {
     this.setFill(this.playerHealth, stats.health);
     this.setFill(this.playerStamina, stats.stamina);
+    this.setBarLength(this.playerHealth, stats.health.max / GameConfig.player.maxHealth);
+    this.setBarLength(this.playerStamina, stats.stamina.max / GameConfig.player.maxStamina);
+    this.setText(this.progress, `Nivel ${levels.level} · Experiencia ${experience.current}`);
+    this.setText(this.potionCount, String(combat.potions.remaining));
+    this.potionSlot.classList.toggle("active", combat.potions.remaining > 0);
     this.playerStamina.classList.toggle("exhausted", stats.stamina.isExhausted);
     this.setFill(this.playerUltimate, combat.ultimate);
     this.playerUltimate.classList.toggle("ready", combat.ultimate.isReady);
@@ -133,6 +162,15 @@ export class HUD {
 
   private setFill(element: HTMLElement, stat: { current: number; max: number }): void {
     element.style.width = `${(stat.current / stat.max) * 100}%`;
+  }
+
+  /** Las barras se alargan al mejorar la estadística. */
+  private setBarLength(fill: HTMLElement, ratio: number): void {
+    if (fill.parentElement) fill.parentElement.style.width = `min(${BAR_WIDTH * ratio}px, 80vw)`;
+  }
+
+  private setText(element: HTMLElement, text: string): void {
+    if (element.textContent !== text) element.textContent = text;
   }
 
   private addBar(parent: HTMLElement, fillClass: string, barClass = "hud-bar"): HTMLElement {

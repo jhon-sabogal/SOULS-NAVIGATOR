@@ -15,6 +15,7 @@ interface ImpactFeel {
 
 const REFUSAL_MESSAGES: Partial<Record<ActionRefusal, string>> = {
   needsWand: "Necesitas la varita (3)",
+  noPotions: "No quedan pociones: descansa para rellenarlas",
   fullHealth: "Ya tienes toda la vida",
   ultimateNotReady: "La definitiva aún no está cargada",
 };
@@ -74,6 +75,10 @@ export class CombatFeedback {
         vfx.playImpact("heal", position);
         audio.play("heal");
         break;
+      case "potionDrunk":
+        vfx.playImpact("heal", position.add(new Vector3(0, 1, 0)));
+        audio.play("potion");
+        break;
       case "ultimateReady":
         audio.play("ultimateReady");
         hud.showMessage("Definitiva lista (R)", "#ffd35c", 1.5);
@@ -118,7 +123,6 @@ export class CombatFeedback {
         break;
       case "enemyDied":
         audio.play("enemyDeath");
-        hud.showMessage("Enemigo derrotado", "#ffd98a", 2.5);
         break;
       case "playerDied":
         audio.play("playerDeath");

@@ -9,8 +9,17 @@ export class StaminaSystem {
   private regenDelay = 0;
   private exhausted = false;
 
-  constructor(public readonly max: number) {
-    this.value = max;
+  constructor(private maximum: number) {
+    this.value = maximum;
+  }
+
+  public get max(): number {
+    return this.maximum;
+  }
+
+  public setMax(max: number): void {
+    this.value = Math.min(max, this.value + Math.max(0, max - this.maximum));
+    this.maximum = max;
   }
 
   public get current(): number {

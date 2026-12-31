@@ -1,21 +1,90 @@
-import type { SaveData } from "@/types";
+import { GameConfig } from "@/core/GameConfig";
+import type { AttributePoints, DroppedExperience, SaveData } from "@/types";
 
 const DB_NAME = "souls-navigator-db";
+const DB_VERSION = 1;
 const STORE_NAME = "saves";
+const SLOT = "main";
 
-/**
- * Persistencia local del progreso en el navegador mediante IndexedDB.
- */
+/** Guarda la partida en el navegador mediante IndexedDB, en un único hueco. */
 export class SaveManager {
-  public readonly dbName = DB_NAME;
-  public readonly storeName = STORE_NAME;
+  private database: Promise<IDBDatabase> | null = null;
 
-  public async save(_slot: string, _data: SaveData): Promise<void> {
-    // Etapa 6: implementar escritura en IndexedDB.
+  /** IndexedDB respeta el orden de las escrituras: siempre queda la última. */
+  public async save(data: SaveData): Promise<void> {
+    const database = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+      transaction.objectStore(STORE_NAME).put(data, SLOT);
+    });
   }
 
-  public async load(_slot: string): Promise<SaveData | null> {
-    // Etapa 6: implementar lectura desde IndexedDB.
-    return null;
+  /** null si no hay partida guardada o no se puede entender. */
+  public async load(): Promise<SaveData | null> {
+    const database = await this.open();
+    const stored = await new Promise<unknown>((resolve, reject) => {
+      const request = database.transaction(STORE_NAME).objectStore(STORE_NAME).get(SLOT);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return parseSave(stored);
   }
+
+  private open(): Promise<IDBDatabase> {
+    this.database ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }).catch((error: unknown) => {
+      // Permite reintentarlo en el siguiente guardado.
+      this.database = null;
+      throw error;
+    });
+    return this.database;
+  }
+}
+
+/** Un guardado dañado no debe impedir jugar: se corrige lo posible y, si no, se descarta. */
+function parseSave(value: unknown): SaveData | null {
+  if (!isRecord(value) || value.version !== 1) return null;
+  return {
+    version: 1,
+    experience: toCount(value.experience),
+    attributes: parseAttributes(value.attributes),
+    droppedExperience: parseDropped(value.droppedExperience),
+    updatedAt: toCount(value.updatedAt),
+  };
+}
+
+function parseAttributes(value: unknown): AttributePoints {
+  const { maxPointsPerAttribute } = GameConfig.progression;
+  const points = isRecord(value) ? value : {};
+  return {
+    health: Math.min(maxPointsPerAttribute, toCount(points.health)),
+    stamina: Math.min(maxPointsPerAttribute, toCount(points.stamina)),
+  };
+}
+
+function parseDropped(value: unknown): DroppedExperience | null {
+  if (!isRecord(value) || !isRecord(value.position)) return null;
+  const amount = toCount(value.amount);
+  const { x, y, z } = value.position;
+  if (amount === 0 || !isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(z)) return null;
+  return { amount, position: { x, y, z } };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function toCount(value: unknown): number {
+  return isFiniteNumber(value) ? Math.max(0, Math.floor(value)) : 0;
 }

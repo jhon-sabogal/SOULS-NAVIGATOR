@@ -83,6 +83,25 @@ export const GameConfig = {
     roll: { seconds: 0.55, distance: 4, invulnerableFrom: 0.03, invulnerableUntil: 0.4 },
     backstep: { seconds: 0.4, distance: 2.2, invulnerableFrom: 0.03, invulnerableUntil: 0.2 },
   },
+  progression: {
+    /** Coste del nivel 2 y cuánto se multiplica en cada nivel. */
+    baseCost: 100,
+    costGrowth: 1.15,
+    maxPointsPerAttribute: 20,
+    gainPerPoint: { health: 10, stamina: 6 },
+    /** Distancia a la que se recoge la experiencia perdida. */
+    recoverDistance: 1.6,
+  },
+  potions: {
+    max: 3,
+    healAmount: 45,
+    /** Factor de velocidad mientras se bebe. */
+    moveMultiplier: 0.35,
+  },
+  checkpoint: {
+    reach: 2.2,
+    position: { x: 2.8, y: 0, z: -6.4 },
+  },
   ultimate: {
     maxCharge: 100,
     chargePerDamage: 0.2,
@@ -102,6 +121,8 @@ export const GameConfig = {
   },
   enemy: {
     maxHealth: 260,
+    /** Experiencia que da al derrotarlo. */
+    experience: 60,
     height: 1.9,
     radius: 0.42,
     turnRate: 6,

@@ -25,7 +25,9 @@ El juego queda en http://localhost:5173 mientras esa terminal siga abierta.
 | Espada, florete, varita | 1, 2, 3 | Cruceta izquierda / derecha |
 | Definitiva | R | Y / triángulo |
 | Electricidad (varita) | F | LB / L1 |
-| Curación (varita) | E | X / cuadrado |
+| Curación (varita) | C | Cruceta arriba |
+| Beber poción | E | X / cuadrado |
+| Descansar y subir de nivel | G junto al brasero | A / cruz |
 
 Con la varita, el ataque normal lanza un proyectil y el fuerte, fuego.
 
@@ -40,4 +42,4 @@ Con la varita, el ataque normal lanza un proyectil y el fuerte, fuego.
 
 ## Guardado
 
-El progreso se guardará de forma local mediante **IndexedDB** (`src/systems/SaveManager.ts`).
+El progreso se guarda solo, al ganar o gastar experiencia, morir o descansar, de forma local mediante **IndexedDB** (`src/systems/SaveManager.ts`).

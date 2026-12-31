@@ -1,15 +1,21 @@
 import { GameConfig } from "@/core/GameConfig";
 import { GamepadInput, type GameAction } from "./GamepadInput";
 
-const ACTION_KEYS: Partial<Record<GameAction, string>> = {
-  parry: "KeyQ",
-  dodge: "Space",
-  ultimate: "KeyR",
-  electricity: "KeyF",
-  heal: "KeyE",
-  greatsword: "Digit1",
-  rapier: "Digit2",
-  wand: "Digit3",
+const ACTION_KEYS: Partial<Record<GameAction, readonly string[]>> = {
+  parry: ["KeyQ"],
+  dodge: ["Space"],
+  ultimate: ["KeyR"],
+  electricity: ["KeyF"],
+  heal: ["KeyC"],
+  potion: ["KeyE"],
+  interact: ["KeyG"],
+  greatsword: ["Digit1"],
+  rapier: ["Digit2"],
+  wand: ["Digit3"],
+  menuUp: ["KeyW", "ArrowUp"],
+  menuDown: ["KeyS", "ArrowDown"],
+  confirm: ["Enter", "NumpadEnter", "Space"],
+  cancel: ["Escape", "KeyG"],
 };
 
 /** 0 izquierdo, 1 central, 2 derecho. */
@@ -32,6 +38,8 @@ export class InputManager {
   private lookX = 0;
   private lookY = 0;
   private wheel = 0;
+  /** El ratón estaba capturado al abrir un menú, así que hay que recuperarlo al cerrarlo. */
+  private shouldRecapture = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", this.handleKeyDown);
@@ -66,7 +74,7 @@ export class InputManager {
     if (document.pointerLockElement !== this.canvas) {
       // El clic que captura el ratón no debe atacar, salvo que la captura no esté disponible.
       const isCaptureClick = !this.pointerLockFailed && event.button !== 1;
-      Promise.resolve(this.canvas.requestPointerLock()).catch(this.handlePointerLockError);
+      this.requestCapture();
       if (isCaptureClick) return;
     }
     this.pressedButtons.add(event.button);
@@ -96,6 +104,22 @@ export class InputManager {
 
   // El clic derecho queda reservado para el ataque fuerte.
   private readonly handleContextMenu = (event: MouseEvent): void => event.preventDefault();
+
+  /** Libera el ratón para usar un menú. */
+  public enterMenu(): void {
+    this.shouldRecapture = document.pointerLockElement === this.canvas;
+    if (this.shouldRecapture) document.exitPointerLock();
+  }
+
+  /** Vuelve al juego; si el navegador no deja capturar el ratón, bastará con un clic. */
+  public exitMenu(): void {
+    this.gamepad.ignoreHeldDodge();
+    if (this.shouldRecapture) this.requestCapture();
+  }
+
+  private requestCapture(): void {
+    Promise.resolve(this.canvas.requestPointerLock()).catch(this.handlePointerLockError);
+  }
 
   /** Lee el mando; llamar una vez al principio de cada fotograma. */
   public update(dt: number): void {
@@ -132,10 +156,10 @@ export class InputManager {
 
   /** True solo en el fotograma en que se pulsó la acción, con cualquier dispositivo. */
   public wasActionPressed(action: GameAction): boolean {
-    const key = ACTION_KEYS[action];
+    const keys = ACTION_KEYS[action];
     const button = ACTION_MOUSE_BUTTONS[action];
     return (
-      (key !== undefined && this.pressedKeys.has(key)) ||
+      (keys !== undefined && keys.some((key) => this.pressedKeys.has(key))) ||
       (button !== undefined && this.pressedButtons.has(button)) ||
       this.gamepad.wasActionPressed(action)
     );

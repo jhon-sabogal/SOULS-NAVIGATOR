@@ -13,13 +13,27 @@ export interface DamageInfo {
   knockback?: number;
 }
 
+export type AttributeType = "health" | "stamina";
+
+/** Puntos de mejora invertidos en cada estadística. */
+export type AttributePoints = Record<AttributeType, number>;
+
+export interface Position {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface DroppedExperience {
+  amount: number;
+  position: Position;
+}
+
 export interface SaveData {
-  level: number;
+  /** Aumentar si cambia el formato, para poder convertir partidas antiguas. */
+  version: 1;
   experience: number;
-  droppedExperience: {
-    amount: number;
-    position: { x: number; y: number; z: number };
-  } | null;
-  checkpointId: string | null;
+  attributes: AttributePoints;
+  droppedExperience: DroppedExperience | null;
   updatedAt: number;
 }

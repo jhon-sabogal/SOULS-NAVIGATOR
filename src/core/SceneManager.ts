@@ -1,121 +1,168 @@
 import {
+  AbstractMesh,
   Color3,
   Color4,
   DirectionalLight,
-  DynamicTexture,
   Engine,
   HemisphericLight,
   Mesh,
   MeshBuilder,
+  RawTexture,
   Scene,
   ShadowGenerator,
   StandardMaterial,
+  Texture,
   Vector3,
 } from "@babylonjs/core";
+import { Island } from "@/world/Island";
+import { fbm, smoothstep } from "@/world/island/Noise";
 import { GameConfig } from "./GameConfig";
-import { buildTestArena, type TestArenaRefs } from "@/world/TestArena";
+
+const toColor = ({ r, g, b }: { r: number; g: number; b: number }): Color3 => new Color3(r, g, b);
 
 /**
- * Crea y gestiona la escena de Babylon.js: atmósfera, iluminación, sombras y arena provisional.
+ * Crea y gestiona la escena de Babylon.js: cielo, bruma, iluminación, sombras e isla.
  */
 export class SceneManager {
   public readonly scene: Scene;
   public readonly shadowGenerator: ShadowGenerator;
-  public readonly arena: TestArenaRefs;
+  public readonly island: Island;
+  private readonly sun: DirectionalLight;
+  private readonly staticCasters: ReadonlySet<AbstractMesh>;
+  private readonly shadowCenter = new Vector3(Infinity, 0, 0);
 
   constructor(engine: Engine) {
     this.scene = new Scene(engine);
-    this.scene.collisionsEnabled = true;
     // Babylon cancela los eventos "mousedown" del canvas; toda la entrada pasa por InputManager.
     this.scene.detachControl();
     this.setupAtmosphere();
     this.setupSkyDome();
-    this.shadowGenerator = this.setupLighting();
-    this.arena = this.setupArena();
+    this.sun = this.setupLighting();
+    this.shadowGenerator = this.setupShadows();
+    this.island = new Island(this.scene);
+    this.staticCasters = new Set(this.island.shadowCasters);
   }
 
   private setupAtmosphere(): void {
-    const { clearColor, fogColor, fogDensity, ambientColor } = GameConfig.scene;
-    this.scene.clearColor = new Color4(clearColor.r, clearColor.g, clearColor.b, clearColor.a);
-    this.scene.ambientColor = new Color3(ambientColor.r, ambientColor.g, ambientColor.b);
-
+    const { skyHorizonColor, fogDensity } = GameConfig.scene;
+    this.scene.clearColor = Color4.FromColor3(toColor(skyHorizonColor));
     this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogColor = new Color3(fogColor.r, fogColor.g, fogColor.b);
+    this.scene.fogColor = toColor(skyHorizonColor);
     this.scene.fogDensity = fogDensity;
   }
 
   private setupSkyDome(): void {
-    const { skyTopColor, skyHorizonColor, skyBottomColor } = GameConfig.scene;
-
     const skyDome = MeshBuilder.CreateSphere(
       "skyDome",
-      { diameter: 220, segments: 24, sideOrientation: Mesh.DOUBLESIDE },
+      { diameter: GameConfig.scene.skyDiameter, segments: 24, sideOrientation: Mesh.BACKSIDE },
       this.scene,
     );
     skyDome.isPickable = false;
     skyDome.infiniteDistance = true;
 
-    const skyTexture = new DynamicTexture("skyGradientTexture", { width: 4, height: 512 }, this.scene, false);
-    const ctx = skyTexture.getContext();
-    const gradient = ctx.createLinearGradient(0, 0, 0, 512);
-    gradient.addColorStop(0, skyTopColor);
-    gradient.addColorStop(0.5, skyHorizonColor);
-    gradient.addColorStop(0.58, skyHorizonColor);
-    gradient.addColorStop(1, skyBottomColor);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 4, 512);
-    skyTexture.update();
-
     const skyMaterial = new StandardMaterial("skyDomeMat", this.scene);
-    skyMaterial.emissiveTexture = skyTexture;
+    skyMaterial.emissiveTexture = this.createSkyTexture();
     skyMaterial.diffuseColor = Color3.Black();
     skyMaterial.specularColor = Color3.Black();
-    skyMaterial.backFaceCulling = false;
     skyMaterial.disableLighting = true;
     skyMaterial.fogEnabled = false;
     skyDome.material = skyMaterial;
   }
 
-  private setupLighting(): ShadowGenerator {
+  /** Degradado con nubes de bordes definidos. */
+  private createSkyTexture(): RawTexture {
+    const width = 1024;
+    const height = 512;
+    const top = toColor(GameConfig.scene.skyTopColor);
+    const horizon = toColor(GameConfig.scene.skyHorizonColor);
+    const data = new Uint8Array(width * height * 3);
+    for (let row = 0; row < height; row++) {
+      // La primera fila es el cenit. 0 en el horizonte, 1 en lo más alto; por debajo es liso.
+      const altitude = Math.max(0, 1 - (row / (height - 1)) * 2);
+      const base = Color3.Lerp(horizon, top, smoothstep(0, 0.5, altitude));
+      const band = smoothstep(0.03, 0.12, altitude) * (1 - smoothstep(0.4, 0.75, altitude));
+      for (let column = 0; column < width; column++) {
+        let cloud = 0;
+        if (band > 0) {
+          // Se recorre un círculo para que los extremos de la textura coincidan.
+          const angle = (column / width) * Math.PI * 2;
+          const density = fbm(Math.cos(angle) * 3.4 + 20, Math.sin(angle) * 3.4 + altitude * 9 + 20, 4);
+          cloud = smoothstep(0.52, 0.62, density) * band * 0.9;
+        }
+        const index = (row * width + column) * 3;
+        data[index] = (base.r + (1 - base.r) * cloud) * 255;
+        data[index + 1] = (base.g + (0.98 - base.g) * cloud) * 255;
+        data[index + 2] = (base.b + (0.97 - base.b) * cloud) * 255;
+      }
+    }
+    return RawTexture.CreateRGBTexture(
+      data,
+      width,
+      height,
+      this.scene,
+      false,
+      false,
+      Texture.BILINEAR_SAMPLINGMODE,
+    );
+  }
+
+  private setupLighting(): DirectionalLight {
     const cfg = GameConfig.lighting;
 
     // Luz hemisférica: relleno suave desde el cielo y rebote cálido desde el suelo
-    const hemiLight = new HemisphericLight(
-      "hemiLight",
-      new Vector3(cfg.hemiDirection.x, cfg.hemiDirection.y, cfg.hemiDirection.z),
-      this.scene,
-    );
+    const { x, y, z } = cfg.hemiDirection;
+    const hemiLight = new HemisphericLight("hemiLight", new Vector3(x, y, z), this.scene);
     hemiLight.intensity = cfg.hemiIntensity;
-    hemiLight.diffuse = new Color3(cfg.hemiDiffuse.r, cfg.hemiDiffuse.g, cfg.hemiDiffuse.b);
-    hemiLight.groundColor = new Color3(cfg.hemiGround.r, cfg.hemiGround.g, cfg.hemiGround.b);
+    hemiLight.diffuse = toColor(cfg.hemiDiffuse);
+    hemiLight.specular = Color3.Black();
+    hemiLight.groundColor = toColor(cfg.hemiGround);
 
-    // Luz direccional principal (sol bajo estilizado) que proyecta sombras
-    const sunLight = new DirectionalLight(
+    const { sunDirection } = cfg;
+    const sun = new DirectionalLight(
       "sunLight",
-      new Vector3(cfg.sunDirection.x, cfg.sunDirection.y, cfg.sunDirection.z).normalize(),
+      new Vector3(sunDirection.x, sunDirection.y, sunDirection.z).normalize(),
       this.scene,
     );
-    sunLight.position = new Vector3(cfg.sunPosition.x, cfg.sunPosition.y, cfg.sunPosition.z);
-    sunLight.intensity = cfg.sunIntensity;
-    sunLight.diffuse = new Color3(cfg.sunDiffuse.r, cfg.sunDiffuse.g, cfg.sunDiffuse.b);
-    sunLight.specular = new Color3(cfg.sunSpecular.r, cfg.sunSpecular.g, cfg.sunSpecular.b);
+    sun.intensity = cfg.sunIntensity;
+    sun.diffuse = toColor(cfg.sunDiffuse);
+    sun.specular = toColor(cfg.sunSpecular);
+    return sun;
+  }
 
-    const shadowGenerator = new ShadowGenerator(cfg.shadowMapSize, sunLight);
+  /** Las sombras cubren un cuadrado de tamaño fijo que acompaña al jugador. */
+  private setupShadows(): ShadowGenerator {
+    const cfg = GameConfig.lighting;
+    this.sun.shadowFrustumSize = cfg.shadowAreaSize;
+    this.sun.autoCalcShadowZBounds = false;
+    this.sun.shadowMinZ = 1;
+    this.sun.shadowMaxZ = cfg.sunDistance * 2.2;
+
+    const shadowGenerator = new ShadowGenerator(cfg.shadowMapSize, this.sun);
     shadowGenerator.usePercentageCloserFiltering = true;
     shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
     shadowGenerator.setDarkness(cfg.shadowDarkness);
     shadowGenerator.bias = cfg.shadowBias;
     shadowGenerator.normalBias = cfg.shadowNormalBias;
-
+    // Se desvanecen hacia el borde de la zona en lugar de cortarse.
+    shadowGenerator.frustumEdgeFalloff = 0.4;
     return shadowGenerator;
   }
 
-  private setupArena(): TestArenaRefs {
-    const arena = buildTestArena(this.scene);
-    for (const caster of arena.shadowCasters) {
-      this.shadowGenerator.addShadowCaster(caster, false);
-    }
-    return arena;
+  /** Recoloca el sol a saltos, para que las sombras no tiemblen, y elige qué cae dentro. */
+  public updateShadows(focus: Vector3): void {
+    const cfg = GameConfig.lighting;
+    if (Vector3.Distance(focus, this.shadowCenter) < cfg.shadowUpdateDistance) return;
+    this.shadowCenter.copyFrom(focus);
+    this.sun.position = focus.subtract(this.sun.direction.scale(cfg.sunDistance));
+
+    const map = this.shadowGenerator.getShadowMap();
+    if (!map) return;
+    const characters = (map.renderList ?? []).filter((mesh) => !this.staticCasters.has(mesh));
+    const nearby = [...this.staticCasters].filter((mesh) => {
+      const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+      return Vector3.Distance(centerWorld, focus) - radiusWorld < cfg.shadowAreaSize * 0.7;
+    });
+    map.renderList = [...characters, ...nearby];
   }
 
   public render(): void {

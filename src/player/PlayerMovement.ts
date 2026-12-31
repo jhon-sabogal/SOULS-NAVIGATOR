@@ -1,7 +1,8 @@
-import { AbstractMesh, TransformNode, Vector3 } from "@babylonjs/core";
+import { TransformNode, Vector3 } from "@babylonjs/core";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
+import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
 
 export interface MovementInput {
   /** Dirección en el plano del mundo, longitud entre 0 y 1. */
@@ -24,11 +25,12 @@ export class PlayerMovement {
   private readonly spawnPoint: Vector3;
 
   constructor(
-    private readonly collider: AbstractMesh,
+    private readonly body: CharacterBody,
     private readonly model: TransformNode,
+    collision: CollisionWorld,
     spawnPoint: Vector3,
   ) {
-    this.motor = new CharacterMotor(collider);
+    this.motor = new CharacterMotor(body, collision);
     this.spawnPoint = spawnPoint.clone();
   }
 
@@ -48,7 +50,7 @@ export class PlayerMovement {
     this.updateRotation(dt, input);
 
     // Red de seguridad por si el jugador llegara a salir del escenario.
-    if (this.collider.position.y < GameConfig.physics.fallResetY) this.respawn();
+    if (this.body.position.y < GameConfig.physics.fallResetY) this.respawn();
   }
 
   private updateRotation(dt: number, input: MovementInput): void {
@@ -59,8 +61,8 @@ export class PlayerMovement {
     // Con lock-on se mira al objetivo, salvo al correr, que se mira hacia donde se corre.
     const isSprinting = input.isRunning && input.direction.lengthSquared() > 0;
     if (input.faceTarget && !isSprinting) {
-      x = input.faceTarget.x - this.collider.position.x;
-      z = input.faceTarget.z - this.collider.position.z;
+      x = input.faceTarget.x - this.body.position.x;
+      z = input.faceTarget.z - this.body.position.z;
     }
     if (x * x + z * z < 0.0001) return;
 
@@ -71,8 +73,13 @@ export class PlayerMovement {
     );
   }
 
+  /** Punto en el que reaparecerá. */
+  public setSpawnPoint(point: Vector3): void {
+    this.spawnPoint.copyFrom(point);
+  }
+
   public respawn(): void {
-    this.collider.position.copyFrom(this.spawnPoint);
+    this.body.position.copyFrom(this.spawnPoint);
     this.motor.reset();
   }
 }

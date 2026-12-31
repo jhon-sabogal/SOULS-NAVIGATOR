@@ -10,6 +10,8 @@ export class ProgressionSystem {
   public readonly experience = new ExperienceSystem();
   public readonly levels = new LevelSystem();
   public readonly death = new DeathSystem();
+  /** Último punto de descanso usado. */
+  public checkpointId: string | null = null;
 
   constructor(
     private readonly stats: PlayerStats,
@@ -24,6 +26,7 @@ export class ProgressionSystem {
     this.experience.set(data.experience);
     this.levels.set(data.attributes);
     this.death.set(data.droppedExperience);
+    this.checkpointId = data.checkpointId;
     this.applyStats();
     this.stats.reset();
     return true;
@@ -70,10 +73,11 @@ export class ProgressionSystem {
   public save(): void {
     this.saves
       .save({
-        version: 1,
+        version: 2,
         experience: this.experience.current,
         attributes: { ...this.levels.attributes },
         droppedExperience: this.death.dropped,
+        checkpointId: this.checkpointId,
         updatedAt: Date.now(),
       })
       .catch(this.onSaveError);

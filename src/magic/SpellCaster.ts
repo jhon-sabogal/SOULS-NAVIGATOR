@@ -79,9 +79,9 @@ export class SpellCaster {
 
   private explode({ attack, position }: ProjectileImpact): void {
     this.onEvent({ type: "fireExplosion", position, isHeavy: true, spell: "fire" });
-    const reach = GameConfig.magic.explosionRadius + GameConfig.enemy.radius;
     for (const enemy of this.enemies) {
       const { x, z } = enemy.position;
+      const reach = GameConfig.magic.explosionRadius + enemy.radius;
       if (enemy.health.isDead || Math.hypot(x - position.x, z - position.z) > reach) continue;
       this.damageEnemy(enemy, attack, position);
       if (!enemy.health.isDead) enemy.burn.apply();
@@ -131,7 +131,7 @@ export class SpellCaster {
         player.position,
         player.facing,
         enemy.position,
-        GameConfig.enemy.radius,
+        enemy.radius,
       ) && !this.projectiles.isBlocked(origin, chest)
     );
   }

@@ -28,6 +28,8 @@ export interface AttackDefinition {
   stunSeconds?: number;
   /** Si se indica, lanza este hechizo en vez de golpear cuerpo a cuerpo. */
   spell?: SpellType;
+  /** Solo enemigos: lanza un orbe a esta velocidad (m/s) en vez de golpear cuerpo a cuerpo. */
+  orbSpeed?: number;
   /** Bebe una poción en vez de golpear. */
   usesPotion?: boolean;
   /** Si se omite: tajo para los ataques normales y golpe desde arriba para el resto. */

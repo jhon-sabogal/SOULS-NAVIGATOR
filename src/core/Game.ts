@@ -3,8 +3,9 @@ import { CameraController } from "@/camera/CameraController";
 import { LockOnSystem } from "@/camera/LockOnSystem";
 import type { CombatEvent } from "@/combat/CombatEvents";
 import { CombatSystem } from "@/combat/CombatSystem";
-import { Enemy } from "@/enemies/Enemy";
-import { TRAINING_ENEMY_PATTERN } from "@/enemies/TrainingEnemyAttacks";
+import type { Enemy } from "@/enemies/Enemy";
+import { EnemyOrbs } from "@/enemies/EnemyOrbs";
+import { EnemySystem } from "@/enemies/EnemySystem";
 import type { GameAction } from "@/input/GamepadInput";
 import { InputManager } from "@/input/InputManager";
 import { ProjectileSystem } from "@/magic/ProjectileSystem";
@@ -18,8 +19,9 @@ import { SaveManager } from "@/systems/SaveManager";
 import { VFXManager } from "@/systems/VFXManager";
 import { HUD } from "@/ui/HUD";
 import { RestMenu } from "@/ui/RestMenu";
-import { Checkpoint } from "@/world/Checkpoint";
+import type { Checkpoint } from "@/world/Checkpoint";
 import { ExperienceOrb } from "@/world/ExperienceOrb";
+import { getEnteredZone, type SectorId } from "@/world/island/IslandLayout";
 import { GameConfig } from "./GameConfig";
 import { SceneManager } from "./SceneManager";
 import { TimeController } from "./TimeController";
@@ -45,7 +47,8 @@ export class Game {
   private readonly player: Player;
   private readonly cameraController: CameraController;
   private readonly lockOn: LockOnSystem;
-  private readonly enemy: Enemy;
+  private readonly enemySystem: EnemySystem;
+  private readonly orbs: EnemyOrbs;
   private readonly projectiles: ProjectileSystem;
   private readonly combat: CombatSystem;
   private readonly hud = new HUD();
@@ -54,11 +57,12 @@ export class Game {
   private readonly feedback: CombatFeedback;
   private readonly progression: ProgressionSystem;
   private readonly restMenu: RestMenu;
-  private readonly checkpoint: Checkpoint;
   private readonly experienceOrb: ExperienceOrb;
   private saveFailed = false;
   private playerRespawnTimer = 0;
-  private enemyRespawnTimer = 0;
+  private sector: SectorId | null = null;
+  private frameCount = 0;
+  private frameSeconds = 0;
   private readonly timeController = new TimeController();
   private readonly onResize: () => void;
 
@@ -66,17 +70,19 @@ export class Game {
     this.engine = this.createEngine(canvas);
     this.sceneManager = new SceneManager(this.engine);
 
-    const { scene, shadowGenerator, arena } = this.sceneManager;
+    const { scene, shadowGenerator, island } = this.sceneManager;
+    const { collision, heights } = island;
     this.input = new InputManager(canvas);
-    this.player = new Player(scene, shadowGenerator, arena.spawnPoint);
-    this.cameraController = new CameraController(scene, this.player.position, arena.obstacles);
-    this.lockOn = new LockOnSystem(scene);
-    this.enemy = new Enemy(
-      "trainingEnemy",
+    this.player = new Player(
       scene,
       shadowGenerator,
-      arena.enemySpawnPoint,
-      TRAINING_ENEMY_PATTERN,
+      collision,
+      island.getCheckpoint(null).spawnPoint,
+    );
+    this.cameraController = new CameraController(scene, this.player.position, collision);
+    this.lockOn = new LockOnSystem(scene);
+    this.enemySystem = new EnemySystem(scene, shadowGenerator, collision, (x, z) =>
+      heights.getHeight(x, z),
     );
     this.vfx = new VFXManager(scene);
     this.feedback = new CombatFeedback(
@@ -86,12 +92,14 @@ export class Game {
       this.timeController,
       this.hud,
     );
-    const enemies = [this.enemy];
-    this.projectiles = new ProjectileSystem(scene, arena.obstacles, enemies);
+    const { enemies } = this.enemySystem;
+    this.projectiles = new ProjectileSystem(scene, collision, enemies);
+    this.orbs = new EnemyOrbs(scene, collision);
     this.combat = new CombatSystem(
       this.player,
       enemies,
       this.projectiles,
+      this.orbs,
       this.handleCombatEvent,
     );
 
@@ -105,8 +113,6 @@ export class Game {
       onRefused: () => this.audio.play("refused"),
       onClose: () => this.input.exitMenu(),
     });
-    const { x, y, z } = GameConfig.checkpoint.position;
-    this.checkpoint = new Checkpoint(scene, new Vector3(x, y, z));
     this.experienceOrb = new ExperienceOrb(scene);
 
     this.onResize = () => this.engine.resize();
@@ -141,11 +147,13 @@ export class Game {
 
   /** Empieza a jugar cuando los shaders están listos: antes, la escena se vería vacía. */
   public async start(): Promise<void> {
+    this.sceneManager.updateShadows(this.player.position);
     const ready = Promise.all([
       this.sceneManager.scene.whenReadyAsync(),
       this.vfx.prepare(),
       this.lockOn.prepare(),
       this.projectiles.prepare(),
+      this.orbs.prepare(),
       this.experienceOrb.prepare(),
     ]);
     // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
@@ -159,6 +167,7 @@ export class Game {
     });
     await Promise.race([ready, timeout]);
     if (await loaded) this.hud.showMessage("Partida cargada", "#f0e9d8", 2);
+    this.placePlayerAtCheckpoint();
 
     this.engine.runRenderLoop(() => {
       const rawDelta = Math.min(
@@ -167,13 +176,39 @@ export class Game {
       );
       const dt = this.timeController.update(rawDelta);
       this.update(dt, rawDelta);
+      this.adjustQuality();
       this.sceneManager.render();
     });
   }
 
+  private placePlayerAtCheckpoint(): void {
+    const { island } = this.sceneManager;
+    this.player.setSpawnPoint(island.getCheckpoint(this.progression.checkpointId).spawnPoint);
+    this.player.respawn();
+    this.cameraController.snapTo(this.player.position);
+  }
+
+  /** Si el equipo no llega a una fluidez razonable, baja la resolución de dibujo por pasos. */
+  private adjustQuality(): void {
+    const { minFps, qualityCheckSeconds, scalingStep, maxScaling } = GameConfig.rendering;
+    const seconds = this.engine.getDeltaTime() / 1000;
+    // Un parón largo es un cambio de pestaña, no falta de potencia.
+    if (seconds > 0.3) return;
+    this.frameCount++;
+    this.frameSeconds += seconds;
+    if (this.frameSeconds < qualityCheckSeconds) return;
+    const fps = this.frameCount / this.frameSeconds;
+    this.frameCount = 0;
+    this.frameSeconds = 0;
+    const scaling = this.engine.getHardwareScalingLevel();
+    if (fps < minFps && scaling < maxScaling) {
+      this.engine.setHardwareScalingLevel(Math.min(maxScaling, scaling + scalingStep));
+    }
+  }
+
   /** `dt` respeta el hitstop; `rawDelta` es tiempo real, para que la cámara nunca se congele. */
   private update(dt: number, rawDelta: number): void {
-    const { input, player, enemy, cameraController, lockOn } = this;
+    const { input, player, enemySystem, cameraController, lockOn } = this;
     const { health } = player.stats;
 
     input.update(rawDelta);
@@ -188,7 +223,11 @@ export class Game {
     }
 
     if (input.wasActionPressed("lockOn")) {
-      lockOn.toggleLock(player.position, enemy.health.isDead ? [] : [enemy.body]);
+      const alive = enemySystem.enemies.filter(({ health: { isDead } }) => !isDead);
+      lockOn.toggleLock(
+        player.position,
+        alive.map(({ body }) => body).filter((body) => body.isEnabled()),
+      );
     }
     lockOn.update(player.position);
     const lockTarget = lockOn.getTargetPosition();
@@ -207,12 +246,13 @@ export class Game {
       faceTarget: lockTarget,
       aimDirection: cameraController.toWorldDirection({ x: 0, y: 1 }),
     });
-    enemy.update(dt, health.isDead ? null : player.position);
+    enemySystem.update(dt, player.position, !health.isDead);
     this.combat.update(dt);
     this.updateRespawn(dt);
     this.updateWorld(dt);
 
     cameraController.follow(rawDelta, player.position);
+    this.sceneManager.updateShadows(player.position);
     this.vfx.update(rawDelta);
     this.updateHUD(rawDelta);
 
@@ -220,14 +260,30 @@ export class Game {
   }
 
   private updateHUD(rawDelta: number): void {
-    const { player, progression, enemy } = this;
-    this.hud.update(rawDelta, player, progression, enemy.isEngaged ? enemy.health : null);
+    const { player, progression } = this;
+    const enemy = this.getLockedEnemy() ?? this.enemySystem.getNearestEngaged(player.position);
+    this.hud.update(rawDelta, player, progression, enemy);
   }
 
-  /** Punto de descanso y experiencia perdida. */
+  private getLockedEnemy(): Enemy | null {
+    const target = this.lockOn.getTarget();
+    return this.enemySystem.enemies.find(({ body }) => body === target) ?? null;
+  }
+
+  private announceSector(): void {
+    const { x, z } = this.player.position;
+    const zone = getEnteredZone(x, z);
+    if (!zone || zone.id === this.sector) return;
+    this.sector = zone.id;
+    this.hud.showSector(zone.name);
+  }
+
+  /** Isla, puntos de descanso y experiencia perdida. */
   private updateWorld(dt: number): void {
-    const { player, progression, checkpoint, hud } = this;
-    checkpoint.update(dt);
+    const { player, progression, hud } = this;
+    const { island } = this.sceneManager;
+    island.update(dt, player.position);
+    this.announceSector();
 
     if (!player.stats.health.isDead) {
       const recovered = progression.tryRecover(player.position);
@@ -239,14 +295,16 @@ export class Game {
     }
     this.experienceOrb.update(dt, progression.death.dropped?.position ?? null);
 
-    const canRest = !player.stats.health.isDead && checkpoint.isInReach(player.position);
-    hud.setPrompt(canRest ? "G / botón A: descansar" : null);
-    if (canRest && this.input.wasActionPressed("interact")) this.rest();
+    const checkpoint = player.stats.health.isDead
+      ? undefined
+      : island.checkpoints.find((candidate) => candidate.isInReach(player.position));
+    hud.setPrompt(checkpoint ? "G / botón A: descansar" : null);
+    if (checkpoint && this.input.wasActionPressed("interact")) this.rest(checkpoint);
   }
 
-  private rest(): void {
-    const { player, enemy, hud } = this;
-    if (enemy.isEngaged) {
+  private rest(checkpoint: Checkpoint): void {
+    const { player, enemySystem, hud } = this;
+    if (enemySystem.isAnyEngaged) {
       this.audio.play("refused");
       hud.showMessage("No puedes descansar en combate", "#cfc7b4");
       return;
@@ -254,7 +312,9 @@ export class Game {
     player.rest();
     this.combat.reset();
     this.lockOn.clear();
-    enemy.respawn();
+    enemySystem.respawnAll();
+    player.setSpawnPoint(checkpoint.spawnPoint);
+    this.progression.checkpointId = checkpoint.id;
     this.progression.save();
     this.audio.play("rest");
     hud.setPrompt(null);
@@ -289,36 +349,35 @@ export class Game {
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.feedback.handle(event);
-    if (event.type === "enemyDied") {
-      this.lockOn.clear();
-      this.enemyRespawnTimer = GameConfig.enemy.respawnSeconds;
-      const { experience } = GameConfig.enemy;
+    if (event.type === "enemyDied" && event.enemy) {
+      if (event.enemy === this.getLockedEnemy()) this.lockNextEnemy();
+      const { name, experience } = event.enemy.definition;
       this.progression.gain(experience);
-      this.hud.showMessage(`Enemigo derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
+      this.hud.showMessage(`${name} derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
     } else if (event.type === "playerDied") {
       this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
       this.progression.loseExperience(this.player.position);
     }
   };
 
-  /** El jugador vuelve al punto de descanso; el enemigo de prueba reaparece para seguir practicando. */
+  /** Al caer el objetivo fijado, pasa al siguiente que esté combatiendo. */
+  private lockNextEnemy(): void {
+    this.lockOn.clear();
+    const next = this.enemySystem.getNearestEngaged(this.player.position);
+    if (next) this.lockOn.toggleLock(this.player.position, [next.body]);
+  }
+
+  /** El jugador vuelve al último punto de descanso y todos los enemigos reaparecen. */
   private updateRespawn(dt: number): void {
-    const { player, enemy } = this;
-    if (player.stats.health.isDead) {
-      this.playerRespawnTimer -= dt;
-      if (this.playerRespawnTimer <= 0) {
-        player.respawn();
-        this.combat.reset();
-        this.lockOn.clear();
-        enemy.respawn();
-      }
-    } else if (enemy.health.isDead) {
-      this.enemyRespawnTimer -= dt;
-      const isClear =
-        Vector3.Distance(player.position, this.sceneManager.arena.enemySpawnPoint) >
-        GameConfig.enemy.respawnClearance;
-      if (this.enemyRespawnTimer <= 0 && isClear) enemy.respawn();
-    }
+    const { player } = this;
+    if (!player.stats.health.isDead) return;
+    this.playerRespawnTimer -= dt;
+    if (this.playerRespawnTimer > 0) return;
+    player.respawn();
+    this.cameraController.snapTo(player.position);
+    this.combat.reset();
+    this.lockOn.clear();
+    this.enemySystem.respawnAll();
   }
 
   public dispose(): void {

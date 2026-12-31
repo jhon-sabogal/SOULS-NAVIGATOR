@@ -1,6 +1,7 @@
-import { AbstractMesh, ArcRotateCamera, Ray, Scalar, Scene, Vector3 } from "@babylonjs/core";
+import { ArcRotateCamera, Scalar, Scene, Vector3 } from "@babylonjs/core";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
+import type { CollisionWorld } from "@/world/CollisionWorld";
 
 export interface CameraInput {
   /** Giro en radianes: x = derecha, y = abajo. */
@@ -14,8 +15,6 @@ export interface CameraInput {
  */
 export class CameraController {
   public readonly camera: ArcRotateCamera;
-  private readonly scene: Scene;
-  private readonly obstacles: ReadonlySet<AbstractMesh>;
   /** Punto seguido con suavidad; la sacudida se suma aparte para no arrastrarla. */
   private readonly focus: Vector3;
   private shakeIntensity = 0;
@@ -23,11 +22,12 @@ export class CameraController {
   private shakeElapsed = 0;
   private desiredDistance: number = GameConfig.camera.distance;
 
-  constructor(scene: Scene, playerPosition: Vector3, obstacles: readonly AbstractMesh[]) {
+  constructor(
+    scene: Scene,
+    playerPosition: Vector3,
+    private readonly collision: CollisionWorld,
+  ) {
     const cfg = GameConfig.camera;
-    this.scene = scene;
-    this.obstacles = new Set(obstacles);
-
     this.focus = this.getFocus(playerPosition);
 
     // No se usa attachControl: InputManager es la única fuente de entrada.
@@ -41,7 +41,7 @@ export class CameraController {
     );
     this.camera.fov = cfg.fov;
     this.camera.minZ = 0.2;
-    this.camera.maxZ = 300;
+    this.camera.maxZ = cfg.viewDistance;
     this.camera.lowerBetaLimit = cfg.minBeta;
     this.camera.upperBetaLimit = cfg.maxBeta;
   }
@@ -110,6 +110,14 @@ export class CameraController {
         : Scalar.Lerp(this.camera.radius, available, damp(cfg.zoomRate, dt));
   }
 
+  /** Salta junto al jugador, mirando al norte, sin recorrer la isla entera. */
+  public snapTo(playerPosition: Vector3): void {
+    const cfg = GameConfig.camera;
+    this.focus.copyFrom(this.getFocus(playerPosition));
+    this.camera.alpha = cfg.alpha;
+    this.camera.beta = cfg.beta;
+  }
+
   /** Sacude la cámara; `intensity` es el desplazamiento máximo en metros. */
   public shake(intensity: number, seconds: number): void {
     const remaining = 1 - this.shakeElapsed / this.shakeDuration;
@@ -148,13 +156,11 @@ export class CameraController {
       Math.cos(beta),
       Math.sin(alpha) * Math.sin(beta),
     );
-    const hit = this.scene.pickWithRay(
-      new Ray(this.focus, direction, this.desiredDistance + cfg.obstacleMargin),
-      (mesh) => this.obstacles.has(mesh),
-    );
-    if (!hit?.hit) return this.desiredDistance;
+    const end = this.focus.add(direction.scaleInPlace(this.desiredDistance + cfg.obstacleMargin));
+    const hit = this.collision.raycast(this.focus, end);
+    if (!hit) return this.desiredDistance;
     return Scalar.Clamp(
-      hit.distance - cfg.obstacleMargin,
+      Vector3.Distance(this.focus, hit) - cfg.obstacleMargin,
       cfg.obstructedMinDistance,
       this.desiredDistance,
     );

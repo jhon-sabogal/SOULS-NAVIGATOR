@@ -1,5 +1,5 @@
-import type { HealthSystem } from "@/combat/HealthSystem";
 import { GameConfig } from "@/core/GameConfig";
+import type { Enemy } from "@/enemies/Enemy";
 import { SPELLS } from "@/magic/Spells";
 import type { Player } from "@/player/Player";
 import { WEAPON_ORDER } from "@/player/PlayerWeapons";
@@ -30,6 +30,9 @@ const STYLES = `
 .hud-message { position: absolute; top: 24%; width: 100%; text-align: center; font-size: 30px;
   text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity 0.25s; }
 .hud-message.visible { opacity: 1; transition: none; }
+.hud-sector { position: absolute; top: 12%; width: 100%; text-align: center; font-size: 34px; letter-spacing: 3px;
+  text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.8s; }
+.hud-sector.visible { opacity: 1; }
 `;
 
 /** Longitud en píxeles de las barras sin mejoras. */
@@ -70,7 +73,10 @@ export class HUD {
   private readonly enemyHealth: HTMLElement;
   private readonly enemyPanel: HTMLElement;
   private readonly message: HTMLElement;
+  private readonly sector: HTMLElement;
+  private readonly enemyName = document.createElement("p");
   private messageTime = 0;
+  private sectorTime = 0;
 
   constructor() {
     this.style.textContent = STYLES;
@@ -95,13 +101,12 @@ export class HUD {
     }
 
     this.enemyPanel = this.addElement(this.root, "hud-enemy");
-    const enemyName = document.createElement("p");
-    enemyName.textContent = "Enemigo de prueba";
-    this.enemyPanel.append(enemyName);
+    this.enemyPanel.append(this.enemyName);
     this.enemyHealth = this.addBar(this.enemyPanel, "hud-health");
     this.progress = this.addElement(this.root, "hud-progress");
     this.prompt = this.addElement(this.root, "hud-prompt");
     this.message = this.addElement(this.root, "hud-message");
+    this.sector = this.addElement(this.root, "hud-sector");
     document.body.append(this.root);
   }
 
@@ -112,17 +117,24 @@ export class HUD {
     this.messageTime = seconds;
   }
 
+  /** Título del sector al que se acaba de llegar. */
+  public showSector(name: string): void {
+    this.sector.textContent = name;
+    this.sector.classList.add("visible");
+    this.sectorTime = 3;
+  }
+
   /** Indica una acción disponible aquí, o la oculta si es null. */
   public setPrompt(text: string | null): void {
     this.setText(this.prompt, text ?? "");
   }
 
-  /** `enemyHealth` es null si no hay ningún enemigo combatiendo. */
+  /** `enemy` es el que se muestra abajo, o null si no hay ninguno combatiendo. */
   public update(
     dt: number,
     { stats, combat }: Player,
     { levels, experience }: ProgressionSystem,
-    enemyHealth: HealthSystem | null,
+    enemy: Enemy | null,
   ): void {
     this.setFill(this.playerHealth, stats.health);
     this.setFill(this.playerStamina, stats.stamina);
@@ -146,9 +158,16 @@ export class HUD {
       cooldown.style.height = `${ratio * 100}%`;
     }
 
-    if (enemyHealth) this.setFill(this.enemyHealth, enemyHealth);
-    this.enemyPanel.style.visibility = enemyHealth ? "visible" : "hidden";
+    if (enemy) {
+      this.setFill(this.enemyHealth, enemy.health);
+      this.setText(this.enemyName, enemy.definition.name);
+    }
+    this.enemyPanel.style.visibility = enemy ? "visible" : "hidden";
 
+    if (this.sectorTime > 0) {
+      this.sectorTime -= dt;
+      if (this.sectorTime <= 0) this.sector.classList.remove("visible");
+    }
     if (this.messageTime > 0) {
       this.messageTime -= dt;
       if (this.messageTime <= 0) this.message.classList.remove("visible");

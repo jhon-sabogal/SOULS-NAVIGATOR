@@ -12,6 +12,7 @@ import { FighterAnimator } from "@/combat/FighterAnimator";
 import { createPlayerWeaponModels } from "@/combat/WeaponModels";
 import { GameConfig } from "@/core/GameConfig";
 import type { WeaponType } from "@/types";
+import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
 import { PlayerCombat } from "./PlayerCombat";
 import { PlayerMovement, type MovementInput } from "./PlayerMovement";
 import { PlayerStats } from "./PlayerStats";
@@ -27,7 +28,9 @@ export interface PlayerInput extends Pick<MovementInput, "direction" | "isRunnin
 /**
  * Jugador: colisionador invisible con origen en los pies y un modelo provisional que rota sobre él.
  */
-export class Player {
+export class Player implements CharacterBody {
+  public readonly radius = GameConfig.player.radius;
+  public readonly height = GameConfig.player.height;
   public readonly movement: PlayerMovement;
   public readonly stats = new PlayerStats();
   public readonly combat = new PlayerCombat(this.stats);
@@ -38,13 +41,16 @@ export class Player {
   private readonly bodyMaterial: StandardMaterial;
   private hitFlashTime = 0;
 
-  constructor(scene: Scene, shadowGenerator: ShadowGenerator, spawnPoint: Vector3) {
+  constructor(
+    scene: Scene,
+    shadowGenerator: ShadowGenerator,
+    collision: CollisionWorld,
+    spawnPoint: Vector3,
+  ) {
     const { height, radius } = GameConfig.player;
 
     this.collider = new Mesh("playerCollider", scene);
     this.collider.position.copyFrom(spawnPoint);
-    this.collider.ellipsoid = new Vector3(radius, height / 2, radius);
-    this.collider.ellipsoidOffset = new Vector3(0, height / 2, 0);
 
     this.bodyMaterial = new StandardMaterial("playerBodyMat", scene);
     this.bodyMaterial.diffuseColor = new Color3(0.27, 0.45, 0.62);
@@ -65,12 +71,17 @@ export class Player {
     );
     this.showActiveWeapon();
     this.createPlaceholderBody(scene, shadowGenerator, this.animator.root);
-    this.movement = new PlayerMovement(this.collider, this.model, spawnPoint);
+    this.movement = new PlayerMovement(this, this.model, collision, spawnPoint);
+    collision.addBody(this);
   }
 
   /** Posición de los pies. */
   public get position(): Vector3 {
     return this.collider.position;
+  }
+
+  public get isSolid(): boolean {
+    return !this.stats.health.isDead;
   }
 
   /** Rotación Y hacia la que mira. */
@@ -121,6 +132,11 @@ export class Player {
   public rest(): void {
     this.stats.reset();
     this.combat.rest();
+  }
+
+  /** Reaparecerá aquí al morir. */
+  public setSpawnPoint(point: Vector3): void {
+    this.movement.setSpawnPoint(point);
   }
 
   public respawn(): void {

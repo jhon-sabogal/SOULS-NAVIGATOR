@@ -7,34 +7,40 @@ export const GameConfig = {
     preserveDrawingBuffer: false,
     powerPreference: "high-performance" as const,
     maxDeltaSeconds: 0.1,
-    targetFps: 60,
-    maxLoadingMilliseconds: 10000,
+    /** Si va por debajo de estos FPS, baja la resolución poco a poco. */
+    minFps: 42,
+    qualityCheckSeconds: 2,
+    scalingStep: 0.25,
+    maxScaling: 2,
+    maxLoadingMilliseconds: 15000,
   },
   scene: {
-    // Atmósfera de fantasía estilizada al atardecer/crepúsculo brumoso
-    clearColor: { r: 0.42, g: 0.5, b: 0.62, a: 1 },
-    skyTopColor: "#2c3a52",
-    skyHorizonColor: "#7e8fa3",
-    skyBottomColor: "#353c47",
-    fogColor: { r: 0.49, g: 0.56, b: 0.64 },
-    fogDensity: 0.011,
-    ambientColor: { r: 0.18, g: 0.2, b: 0.24 },
+    // Día claro de fantasía: cielo intenso y bruma ligera que solo suaviza el horizonte.
+    skyTopColor: { r: 0.16, g: 0.42, b: 0.86 },
+    skyHorizonColor: { r: 0.72, g: 0.88, b: 0.95 },
+    skyDiameter: 3400,
+    /** Exponencial al cuadrado: a 200 m se conserva casi todo el color. */
+    fogDensity: 0.0018,
   },
   lighting: {
     hemiDirection: { x: 0, y: 1, z: 0 },
-    hemiIntensity: 0.5,
-    hemiDiffuse: { r: 0.78, g: 0.85, b: 0.96 },
-    hemiGround: { r: 0.26, g: 0.24, b: 0.22 },
-    sunDirection: { x: -0.55, y: -0.78, z: 0.32 },
-    sunPosition: { x: 24, y: 34, z: -14 },
+    hemiIntensity: 0.78,
+    hemiDiffuse: { r: 0.82, g: 0.9, b: 1 },
+    hemiGround: { r: 0.5, g: 0.47, b: 0.52 },
+    sunDirection: { x: 0.42, y: -0.72, z: 0.55 },
     // StandardMaterial satura la luz total en 1: si sol + ambiente lo superan de sobra, no se ven las sombras.
-    sunIntensity: 0.95,
-    sunDiffuse: { r: 1, g: 0.9, b: 0.74 },
+    sunIntensity: 0.66,
+    sunDiffuse: { r: 1, g: 0.93, b: 0.78 },
     sunSpecular: { r: 1, g: 0.94, b: 0.82 },
     shadowMapSize: 2048,
-    shadowDarkness: 0.1,
-    shadowBias: 0.002,
-    shadowNormalBias: 0.02,
+    shadowDarkness: 0.15,
+    shadowBias: 0.004,
+    shadowNormalBias: 0.03,
+    /** Lado del cuadrado con sombras alrededor del jugador. */
+    shadowAreaSize: 90,
+    /** Metros que avanza el jugador antes de recolocarlo. */
+    shadowUpdateDistance: 6,
+    sunDistance: 90,
   },
   player: {
     maxHealth: 100,
@@ -53,6 +59,8 @@ export const GameConfig = {
   physics: {
     gravity: 25,
     maxFallSpeed: 30,
+    /** Bajada máxima que se hace pegado al suelo, además de lo que pida la cuesta. */
+    snapDistance: 0.3,
     /** Por debajo de esta altura se considera que un personaje se ha caído del escenario. */
     fallResetY: -10,
   },
@@ -99,8 +107,7 @@ export const GameConfig = {
     moveMultiplier: 0.35,
   },
   checkpoint: {
-    reach: 2.2,
-    position: { x: 2.8, y: 0, z: -6.4 },
+    reach: 2.4,
   },
   ultimate: {
     maxCharge: 100,
@@ -119,42 +126,28 @@ export const GameConfig = {
     /** Apertura de la ráfaga de la definitiva a cada lado. */
     ultimateFanRadians: 0.5,
   },
+  /** Comportamiento común; lo propio de cada arquetipo está en enemies/EnemyCatalog.ts. */
   enemy: {
-    maxHealth: 260,
-    /** Experiencia que da al derrotarlo. */
-    experience: 60,
-    height: 1.9,
-    radius: 0.42,
-    turnRate: 6,
-    chaseSpeed: 3.8,
-    returnSpeed: 3,
     acceleration: 10,
-    /** Distancia a la que detecta al jugador y a la que deja de perseguirlo. */
-    aggroDistance: 8,
-    loseDistance: 15,
-    /** Máximo que se aleja de su sitio antes de volver. */
-    leashDistance: 18,
     reengageRatio: 0.6,
-    homeTolerance: 0.3,
-    /** Se detiene a esta distancia del jugador. */
-    stopDistance: 1.8,
-    /** Distancia mínima al jugador durante un salto. */
-    lungeStopDistance: 1.2,
-    meleeTriggerDistance: 2.4,
-    comboMaxDistance: 4,
-    gapCloserMinDistance: 3.4,
-    gapCloserMaxDistance: 5.5,
-    gapCloserCooldownSeconds: 6,
+    homeTolerance: 0.4,
     firstAttackDelaySeconds: 0.4,
-    attackCooldownSeconds: 0.8,
+    /** Factores sobre las distancias de detección, de abandono y de alejamiento. */
+    behaviors: {
+      hunt: { aggro: 1.35, lose: 1.3, leash: 1.4 },
+      guard: { aggro: 1, lose: 1, leash: 0.8 },
+      ambush: { aggro: 0.62, lose: 1.1, leash: 1.1 },
+    },
+    /** Cuántos pueden atacar a la vez; el resto espera su turno. */
+    maxAttackers: 2,
+    /** Más lejos que esto no se simulan ni se dibujan. */
+    activeDistance: 85,
+    retreatSpeedRatio: 0.75,
     /** Tiempo bloqueado por un obstáculo antes de rodearlo, y lo que dura el rodeo. */
     stuckSeconds: 0.25,
     sidestepSeconds: 0.7,
     deathFallSeconds: 0.5,
     corpseSeconds: 1.6,
-    respawnSeconds: 4,
-    /** No reaparece mientras el jugador esté más cerca que esto de su sitio. */
-    respawnClearance: 2.5,
   },
   /** Efecto de cada impacto sobre el tiempo y la cámara (sacudida en metros). */
   feedback: {
@@ -204,12 +197,14 @@ export const GameConfig = {
   },
   camera: {
     alpha: -Math.PI / 2,
-    beta: 1.12,
+    beta: 1.36,
     distance: 7.5,
+    viewDistance: 2200,
     minDistance: 3.2,
     maxDistance: 15,
     minBeta: 0.25,
-    maxBeta: Math.PI / 2 - 0.08,
+    /** Pasa de la horizontal para poder mirar hacia las cumbres. */
+    maxBeta: Math.PI / 2 + 0.42,
     height: 1.5,
     mouseSensitivity: 0.0025,
     wheelStep: 0.8,
@@ -222,15 +217,5 @@ export const GameConfig = {
     lockOnBreakRange: 24,
     lockOnTurnRate: 9,
     lockOnBeta: 1.2,
-  },
-  arena: {
-    radius: 22,
-    pillarCount: 8,
-    pillarRingRadius: 20.4,
-    pillarHeight: 6.2,
-    pillarDiameter: 1.45,
-    borderThickness: 0.9,
-    borderHeight: 0.45,
-    textureSize: 1024,
   },
 } as const;

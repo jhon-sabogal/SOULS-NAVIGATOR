@@ -31,9 +31,11 @@ export interface DroppedExperience {
 
 export interface SaveData {
   /** Aumentar si cambia el formato, para poder convertir partidas antiguas. */
-  version: 1;
+  version: 2;
   experience: number;
   attributes: AttributePoints;
   droppedExperience: DroppedExperience | null;
+  /** Último punto de descanso usado; null si aún no se ha descansado. */
+  checkpointId: string | null;
   updatedAt: number;
 }

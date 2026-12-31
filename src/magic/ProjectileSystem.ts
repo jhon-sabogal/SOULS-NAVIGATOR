@@ -1,9 +1,7 @@
 import {
-  AbstractMesh,
   Color3,
   Mesh,
   MeshBuilder,
-  Ray,
   Scene,
   StandardMaterial,
   Vector3,
@@ -11,6 +9,7 @@ import {
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import { GameConfig } from "@/core/GameConfig";
 import type { Enemy } from "@/enemies/Enemy";
+import type { CollisionWorld } from "@/world/CollisionWorld";
 
 export type ProjectileKind = "projectile" | "fire";
 
@@ -43,14 +42,12 @@ const POOL_SIZE = 12;
 /** Proyectiles mágicos en vuelo. Las mallas se crean al inicio y se reutilizan. */
 export class ProjectileSystem {
   private readonly pools: Record<ProjectileKind, Projectile[]>;
-  private readonly obstacles: ReadonlySet<AbstractMesh>;
 
   constructor(
     private readonly scene: Scene,
-    obstacles: readonly AbstractMesh[],
+    private readonly collision: CollisionWorld,
     private readonly enemies: readonly Enemy[],
   ) {
-    this.obstacles = new Set(obstacles);
     this.pools = {
       projectile: this.createPool("projectile", new Color3(0.55, 0.75, 1)),
       fire: this.createPool("fire", new Color3(1, 0.5, 0.12)),
@@ -88,7 +85,7 @@ export class ProjectileSystem {
 
   /** True si el escenario tapa la línea entre dos puntos. */
   public isBlocked(from: Vector3, to: Vector3): boolean {
-    return this.findObstacle(from, to) !== null;
+    return this.collision.raycast(from, to) !== null;
   }
 
   public clear(): void {
@@ -105,7 +102,7 @@ export class ProjectileSystem {
     const from = mesh.position.clone();
     const to = from.add(flight.direction.scale(step));
     // Se recorta en el escenario para no alcanzar a un enemigo que esté detrás de un muro.
-    const wall = this.findObstacle(from, to);
+    const wall = this.collision.raycast(from, to);
     const end = wall ?? to;
     const enemy = this.findEnemyOnPath(from, end);
     mesh.position.copyFrom(end);
@@ -129,24 +126,15 @@ export class ProjectileSystem {
     flight.direction.normalize();
   }
 
-  private findObstacle(from: Vector3, to: Vector3): Vector3 | null {
-    const path = to.subtract(from);
-    const length = path.length();
-    if (length < 0.0001) return null;
-    const ray = new Ray(from, path.scale(1 / length), length);
-    const pick = this.scene.pickWithRay(ray, (mesh) => this.obstacles.has(mesh));
-    return pick?.hit ? pick.pickedPoint : null;
-  }
-
   /** Barre el tramo entero, para que un proyectil rápido no atraviese a nadie a pocos FPS. */
   private findEnemyOnPath(from: Vector3, to: Vector3): Enemy | null {
-    const { radius, height } = GameConfig.enemy;
-    const reach = radius + GameConfig.magic.projectileRadius;
     const path = to.subtract(from);
     const lengthSquared = path.x * path.x + path.z * path.z;
     let closest: { enemy: Enemy; t: number } | null = null;
     for (const enemy of this.enemies) {
       if (enemy.health.isDead) continue;
+      const { radius, height } = enemy;
+      const reach = radius + GameConfig.magic.projectileRadius;
       const dx = enemy.position.x - from.x;
       const dz = enemy.position.z - from.z;
       const t =
@@ -168,7 +156,7 @@ export class ProjectileSystem {
     const chest = this.getChest(enemy);
     const outward = from.subtract(chest);
     outward.y = 0;
-    return chest.add(outward.normalize().scaleInPlace(GameConfig.enemy.radius));
+    return chest.add(outward.normalize().scaleInPlace(enemy.radius));
   }
 
   private release(projectile: Projectile): void {

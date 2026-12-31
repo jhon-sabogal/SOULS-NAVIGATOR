@@ -19,23 +19,6 @@ const STEEL = new Color3(0.7, 0.72, 0.76);
 const LEATHER = new Color3(0.32, 0.22, 0.15);
 const BRASS = new Color3(0.75, 0.6, 0.28);
 
-/** Hoja con el filo hacia +Z, que empieza a medio metro del eje de giro. */
-export function createBlade(
-  name: string,
-  scene: Scene,
-  shadowGenerator: ShadowGenerator,
-  parent: TransformNode,
-  { length, color }: { length: number; color: Color3 },
-): TransformNode {
-  const mesh = MeshBuilder.CreateBox(
-    `${name}Blade`,
-    { width: 0.14, height: 0.05, depth: length },
-    scene,
-  );
-  mesh.position.z = 0.5 + length / 2;
-  return assemble(`${name}Weapon`, scene, shadowGenerator, parent, [{ mesh, color }]);
-}
-
 /** Modelos provisionales de las tres armas del jugador. */
 export function createPlayerWeaponModels(
   scene: Scene,

@@ -1,6 +1,7 @@
 import { Vector3 } from "@babylonjs/core";
 import { GameConfig } from "@/core/GameConfig";
 import type { Enemy } from "@/enemies/Enemy";
+import type { EnemyOrbs } from "@/enemies/EnemyOrbs";
 import type { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { SpellCaster } from "@/magic/SpellCaster";
 import type { Player } from "@/player/Player";
@@ -10,7 +11,8 @@ import type { CombatEvent, CombatEventType } from "./CombatEvents";
 import { DamageSystem } from "./DamageSystem";
 import { isTargetInAttackArea } from "./HitDetection";
 
-const isMelee = (attack: AttackDefinition): boolean => !attack.spell && !attack.usesPotion;
+const isMelee = (attack: AttackDefinition): boolean => 
+  !attack.spell && !attack.usesPotion && !attack.orbSpeed;
 
 /** Resuelve los golpes entre el jugador y los enemigos y avisa de lo ocurrido mediante eventos. */
 export class CombatSystem {
@@ -22,6 +24,7 @@ export class CombatSystem {
     private readonly player: Player,
     private readonly enemies: readonly Enemy[],
     private readonly projectiles: ProjectileSystem,
+    private readonly orbs: EnemyOrbs,
     private readonly onEvent: (event: CombatEvent) => void,
   ) {
     this.spellCaster = new SpellCaster(
@@ -46,13 +49,32 @@ export class CombatSystem {
       this.announceAttack(enemy.attack, enemy.position);
       this.applyBurn(enemy, dt);
       this.resolvePlayerAttack(enemy);
+      this.launchOrb(enemy);
       this.resolveEnemyAttack(enemy);
     }
+    this.updateOrbs(dt);
   }
 
   /** Retira los proyectiles en vuelo. */
   public reset(): void {
     this.projectiles.clear();
+    this.orbs.clear();
+  }
+
+  private launchOrb(enemy: Enemy): void {
+    const { current, newHits } = enemy.attack;
+    if (!current?.orbSpeed || newHits === 0) return;
+    const position = this.orbs.launch(enemy, current, this.player.position);
+    this.onEvent({ type: "spellCast", position, isHeavy: false, spell: "projectile" });
+  }
+
+  private updateOrbs(dt: number): void {
+    const { player } = this;
+    const canBeHit = !player.stats.health.isDead && !player.combat.isInvulnerable;
+    for (const { enemy, attack, position } of this.orbs.update(dt, canBeHit ? player : null)) {
+      // Dos orbes a la vez: el segundo no puede matar otra vez.
+      if (!player.stats.health.isDead) this.resolveEnemyHit(enemy, attack, position);
+    }
   }
 
   private announcePlayerActions(): void {
@@ -108,7 +130,9 @@ export class CombatSystem {
     const position = enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
     this.dealDamage(enemy, amount, 1, true);
     this.onEvent({ type: "burnTick", position, isHeavy: false, spell: "fire" });
-    if (enemy.health.isDead) this.onEvent({ type: "enemyDied", position, isHeavy: false });
+    if (enemy.health.isDead) {
+      this.onEvent({ type: "enemyDied", position, isHeavy: false, enemy });
+    }
   }
 
   /** Punto de contacto: la superficie del objetivo que da al atacante, a la altura del pecho. */
@@ -124,7 +148,7 @@ export class CombatSystem {
     const { attack } = player.combat;
     if (player.stats.health.isDead || enemy.health.isDead) return;
     if (!attack.current || !isMelee(attack.current) || attack.phase !== "active") return;
-    const { radius } = GameConfig.enemy;
+    const { radius } = enemy;
     if (
       !isTargetInAttackArea(
         attack.current,
@@ -165,7 +189,7 @@ export class CombatSystem {
     );
     if (attack.stunSeconds && !enemy.health.isDead) enemy.stun(attack.stunSeconds);
     this.onEvent({ ...event, type: isCritical ? "enemyCriticalHit" : "enemyHit" });
-    if (enemy.health.isDead) this.onEvent({ ...event, type: "enemyDied" });
+    if (enemy.health.isDead) this.onEvent({ ...event, type: "enemyDied", enemy });
   };
 
   private dealDamage(
@@ -188,6 +212,7 @@ export class CombatSystem {
     const { player } = this;
     const attack = enemy.attack.current;
     if (player.stats.health.isDead || !attack || enemy.attack.phase !== "active") return;
+    if (!isMelee(attack)) return;
     // No se registra como impacto: si la invulnerabilidad acaba antes que el golpe, aún alcanza.
     if (player.combat.isInvulnerable) return;
     if (
@@ -202,14 +227,21 @@ export class CombatSystem {
     ) {
       return;
     }
+    const { radius } = GameConfig.player;
+    this.resolveEnemyHit(
+      enemy,
+      attack,
+      this.getContactPoint(enemy.position, player.position, radius),
+    );
+  }
 
+  /** Un golpe u orbe alcanza al jugador, que quizá lo desvíe. */
+  private resolveEnemyHit(enemy: Enemy, attack: AttackDefinition, position: Vector3): void {
+    const { player } = this;
     const { parry, weapons, ultimate } = player.combat;
     const triedParry = parry.isBusy;
     const result = parry.resolve(attack.isParryable);
-    const event = {
-      position: this.getContactPoint(enemy.position, player.position, GameConfig.player.radius),
-      isHeavy: attack.kind !== "light",
-    };
+    const event = { position, isHeavy: attack.kind !== "light" };
     const hit = { amount: attack.damage, isParryable: attack.isParryable, sourceId: enemy.id };
 
     if (result === "success") {

@@ -65,6 +65,10 @@ export class LockOnSystem {
     this.marker.setEnabled(true);
   }
 
+  public getTarget(): AbstractMesh | null {
+    return this.lockedTarget;
+  }
+
   public getTargetPosition(): Vector3 | null {
     return this.lockedTarget?.getAbsolutePosition() ?? null;
   }

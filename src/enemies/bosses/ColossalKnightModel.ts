@@ -1,155 +1,201 @@
-import { Color3, type Color4, type StandardMaterial } from "@babylonjs/core";
+import { Color3, type StandardMaterial } from "@babylonjs/core";
 import type { ArmorKit } from "@/characters/ArmorKit";
 import { metal, skin } from "@/characters/Materials";
+import type { Layer, SculptedShape } from "@/characters/Sculptor";
+import { smoothstep } from "@/world/island/Noise";
+import { buildColossalHead, FLESH } from "./ColossalKnightHead";
 import { addRing, type Attach, VOID } from "./KnightParts";
 
+const SKIN = skin(FLESH);
+const FOLD = skin(FLESH.scale(0.84));
+const IRON = metal(0.42, 0.4, 0.44, 0.7);
+const DARK = metal(0.25, 0.24, 0.29, 0.55);
+const GOLD = metal(0.66, 0.49, 0.24, 0.8);
+const CLOTH = new Color3(0.38, 0.12, 0.18);
+const LEATHER = new Color3(0.24, 0.15, 0.11);
+
+/** Pecho, vientre y costados en un solo volumen, en centésimas de su altura: el vientre manda y cuelga. */
+const TRUNK: SculptedShape = {
+  squareness: 2.1,
+  tone: CLOTH,
+  sections: [
+    [-14, 13, 11, -11],
+    [-11.5, 20, 21, -14.5],
+    [-8, 24, 27.5, -16.5],
+    [-3.5, 26, 30.5, -17.5],
+    [1.5, 26.2, 30.5, -17.5],
+    [6, 25, 27, -17],
+    [10, 23.4, 22.5, -16.5],
+    [15, 23, 20, -16],
+    [20, 21.6, 17, -15],
+    [25, 18, 12.5, -12.5],
+    [29, 12, 9, -10],
+    [33, 8.4, 7.4, -8.4],
+  ],
+  brushes: [
+    // El pecho descansa sobre el vientre, y este, partido por la cintura, cae sobre el cinturón.
+    { at: [6, 14.5], radius: [15, 7.5], push: [0.8, -0.6, 4.4] },
+    { at: [0, 8.6], to: [19, 9.6], radius: [4, 2.6], push: [0, 0, -2.6] },
+    { at: [0, 0], radius: [19, 9], push: [0, 0, 2.4] },
+    { at: [21.5, 4.6], radius: [5, 1.8], push: [-1.2, 0, -0.8] },
+    { at: [22, 9.4], radius: [5, 1.8], push: [-1.2, 0, -0.8] },
+    { at: [0, -2], radius: [2, 1.8], push: [0, 0, -1.3] },
+    // Pliegues de la tela, que tira hacia los lados.
+    { at: [6, 3.4], to: [21, 6.6], radius: 1.1, push: [0, 0, -0.7] },
+    { at: [8, -4.4], to: [22, -1], radius: 1.1, push: [0, 0, -0.6] },
+    { at: [7, -0.6], to: [20, 2.6], radius: 0.9, push: [0, 0, 0.5] },
+  ],
+  stains: [
+    { at: [0, 32], radius: [18, 7], color: FLESH, hardness: 0.8 },
+    { at: [0, 8.6], to: [19, 9.6], radius: [4, 2], color: CLOTH.scale(0.55), strength: 0.8 },
+    { at: [6, 3.4], to: [21, 6.6], radius: 0.9, color: CLOTH.scale(0.6), strength: 0.55 },
+    { at: [8, -4.4], to: [22, -1], radius: 0.9, color: CLOTH.scale(0.6), strength: 0.55 },
+    { at: [0, 8], to: [0, -9], radius: 1.5, color: new Color3(0.52, 0.38, 0.19), hardness: 0.8 },
+  ],
+};
+
+/** Medio peto que solo alcanza a cubrir el pecho; el lado izquierdo está reventado. */
+const BREASTPLATE: Layer = {
+  relief: 0.25,
+  getThickness: (at) => getPlateEdge(at),
+  getColor: (at, strand) => (getPlateEdge(at) < 1.2 ? GOLD : strand > 0.62 ? DARK : IRON),
+};
+
+function getPlateEdge([x, y, z]: readonly [number, number, number]): number {
+  const bite = Math.hypot((x + 16.5) / 6.4, (y - 22.5) / 5) + 0.16 * Math.sin(x * 1.9 + y * 2.7);
+  const top = 27.2 - 2.6 * smoothstep(9, 0, Math.abs(x)) * smoothstep(0, 6, z);
+  const bottom = 11.4 + 1.6 * smoothstep(4, 15, Math.abs(x));
+  return Math.min(1.7, (top - y) * 0.9, (y - bottom) * 0.9, z > 0 ? (bite - 1) * 5 : 2);
+}
+
+/** Lamas de la espalda, montadas unas sobre otras. */
+const BACKPLATES: Layer = {
+  getThickness: ([x, y, z]) => Math.min(1.1 + 0.8 * (((y + 20) / 4.6) % 1), (4 - z) * 0.5, (11.5 - y) * 0.8, (y + 5) * 0.8, 30 - Math.abs(x)),
+  getColor: ([, y]) => (((y + 20) / 4.6) % 1 > 0.86 ? GOLD : Math.floor((y + 20) / 4.6) % 2 ? DARK : IRON),
+};
+
+/** Cinturón ancho que sostiene el vientre por debajo. */
+const BELT: Layer = {
+  getThickness: ([, y, z]) => Math.min(1.5, (1.9 - Math.abs(y + 8.6 + 0.9 * smoothstep(0, 20, z))) * 1.6),
+  getColor: () => LEATHER,
+};
+
 /**
- * Mole coronada: un cuerpo enorme y redondo que ninguna armadura abarca del todo. Lleva la que tiene como
- * puede: peto alto, faldar de lamas bajo el vientre, brazos al aire y lanzas viejas clavadas en la espalda.
+ * Mole coronada: un cuerpo enorme y blando que ninguna armadura abarca del todo, de porte seguro. Lleva la
+ * que tiene como puede: medio peto, faldar de lamas bajo el vientre, brazos al aire y lanzas viejas clavadas
+ * en la espalda.
  */
 export function buildColossalKnight(kit: ArmorKit, attach: Attach, edge: StandardMaterial): void {
-  const iron = metal(0.42, 0.4, 0.44, 0.7);
-  const dark = metal(0.25, 0.24, 0.29, 0.55);
-  const gold = metal(0.66, 0.49, 0.24, 0.8);
   const rust = metal(0.44, 0.3, 0.24, 0.2);
-  const cloth = new Color3(0.36, 0.13, 0.17);
-  const lining = new Color3(0.26, 0.19, 0.3);
-  const leather = new Color3(0.27, 0.17, 0.12);
   const wood = new Color3(0.4, 0.29, 0.2);
+  const skirt = CLOTH.scale(0.82);
 
   // Caderas anchas, con el faldar por debajo del vientre.
   kit
-    .loft([[-0.1, 0.24, 0.2, 0], [-0.05, 0.34, 0.28, 0], [0.01, 0.37, 0.3, 0.004], [0.07, 0.35, 0.29, 0.008]], lining, 12)
-    .plate([0, -0.12, 0.158], [0.11, 0.012], [0.14, 0.012], 0.24, cloth, [-0.08, 0, 0])
-    .plate([0, -0.13, 0.164], [0.05, 0.01], [0.075, 0.01], 0.2, gold, [-0.08, 0, 0])
-    .plate([0, -0.12, -0.15], [0.2, 0.012], [0.22, 0.012], 0.24, cloth, [0.1, 0, 0]);
-  addRing(kit, { y: -0.055, radius: [0.198, 0.168], from: 24, to: 156, count: 4, height: 0.15, thickness: 0.018, color: iron, flare: 16 });
-  addRing(kit, { y: -0.05, radius: [0.198, 0.168], from: -156, to: -24, count: 4, height: 0.13, thickness: 0.018, color: dark, flare: 16 });
-  addRing(kit, { y: -0.105, radius: [0.216, 0.186], from: 40, to: 140, count: 3, height: 0.08, thickness: 0.016, color: rust, flare: 20 });
-  addRing(kit, { y: -0.1, radius: [0.216, 0.186], from: -112, to: -40, count: 2, height: 0.08, thickness: 0.016, color: iron, flare: 20 });
-  kit.glow([[0.186, -0.01, 0.07], [0.2, -0.06, 0.06], [0.19, -0.1, 0.09]], 0.006);
+    .loft([[-0.13, 0.36, 0.3, 0.004], [-0.09, 0.45, 0.37, 0], [-0.03, 0.47, 0.385, 0], [0.03, 0.45, 0.36, 0.004], [0.08, 0.4, 0.31, 0.008]], skirt, { sides: 24, isSmooth: true })
+    .plate([0, -0.15, 0.192], [0.13, 0.012], [0.16, 0.012], 0.24, CLOTH, [-0.08, 0, 0])
+    .plate([0, -0.16, 0.199], [0.05, 0.01], [0.075, 0.01], 0.2, GOLD, [-0.08, 0, 0])
+    .plate([0, -0.15, -0.18], [0.24, 0.012], [0.27, 0.012], 0.24, CLOTH, [0.1, 0, 0]);
+  addRing(kit, { y: -0.075, radius: [0.243, 0.203], from: 26, to: 154, count: 5, height: 0.15, thickness: 0.018, color: IRON, flare: 14 });
+  addRing(kit, { y: -0.07, radius: [0.243, 0.203], from: -154, to: -26, count: 5, height: 0.13, thickness: 0.018, color: DARK, flare: 14 });
+  addRing(kit, { y: -0.128, radius: [0.258, 0.218], from: 40, to: 140, count: 4, height: 0.08, thickness: 0.016, color: rust, flare: 18 });
+  addRing(kit, { y: -0.122, radius: [0.258, 0.218], from: -112, to: -40, count: 3, height: 0.08, thickness: 0.016, color: IRON, flare: 18 });
+  kit.glow([[0.226, -0.02, 0.086], [0.242, -0.07, 0.074], [0.232, -0.12, 0.108]], 0.006);
   attach("pelvis");
 
-  // Pecho, vientre y espalda son un solo volumen: el vientre manda y descansa sobre el cinturón.
+  kit.scaled(0.01, [0, 0, 0], (body) => {
+    const trunk = body.sculpt(TRUNK, BREASTPLATE, BACKPLATES, BELT);
+    const on = (x: number, y: number, out = 0.1): readonly [number, number, number] => trunk.at(x, y, out);
+    for (const y of [6, 1.6, -3, -7]) body.dome(on(0, y, 0.2), [3, 3, 1.8], GOLD);
+    const [, buckleY, buckleZ] = on(0, -10, 1.6);
+    body
+      .drum([0, buckleY, buckleZ], [10, 7], [10, 7], 1.8, GOLD, 10, [1.15, 0, 0])
+      .drum([0, buckleY - 0.3, buckleZ + 0.8], [5.6, 3.8], [5.6, 3.8], 1.8, DARK, 8, [1.15, 0, 0])
+      // Lo que asoma por el roto del peto y las grietas del cuerpo.
+      .dome(on(-14.5, 21.8, -2), [9, 7, 4.4], VOID)
+      .glow([on(-17.4, 20, 0.7), on(-14.6, 21.6, 0.8), on(-12.6, 19.4, 0.9), on(-9.4, 18.6, 1.8), on(-7.6, 15.4, 1.8)], 0.7)
+      .glow([on(-14.6, 21.6, 0.8), on(-11.4, 23.8, 1.2)], 0.55)
+      .glow([on(17, 7.4), on(20, 3.2), on(17.6, -0.4), on(19.4, -4)], 0.6)
+      .glow([on(-18.6, 6.8), on(-15.4, 2.6), on(-19, -1.8)], 0.6)
+      .glow([on(12, 24, 1.8), on(9.6, 21, 1.8), on(12.4, 17.6, 1.8), on(10.6, 14.4, 1.8)], 0.5);
+  });
   kit
-    .loft(
-      [
-        [-0.1, 0.27, 0.22, 0.02],
-        [-0.078, 0.36, 0.34, 0.046],
-        [-0.04, 0.43, 0.435, 0.064],
-        [0.005, 0.462, 0.48, 0.072],
-        [0.05, 0.466, 0.475, 0.068],
-        [0.095, 0.446, 0.42, 0.05],
-        [0.14, 0.42, 0.345, 0.024],
-        [0.21, 0.41, 0.285, 0.004],
-        [0.262, 0.36, 0.24, -0.004],
-        [0.3, 0.23, 0.18, 0],
-      ],
-      cloth,
-      18,
-    )
-    // Jubón abotonado que a duras penas cierra, y tirantes que sostienen el cinturón.
-    .limb([[0, 0.13, 0.2, 0.008], [0, 0.095, 0.262, 0.008], [0, 0.05, 0.308, 0.008], [0, 0.005, 0.314, 0.008], [0, -0.04, 0.284, 0.008], [0, -0.078, 0.218, 0.007]], gold, 5)
-    .limb([[-0.11, 0.15, 0.176, 0.012], [-0.125, 0.095, 0.235, 0.012], [-0.13, 0.04, 0.272, 0.012], [-0.125, -0.02, 0.268, 0.012], [-0.105, -0.07, 0.205, 0.012]], leather, 5)
-    .limb([[0.11, 0.15, 0.176, 0.012], [0.125, 0.095, 0.235, 0.012], [0.13, 0.04, 0.272, 0.012], [0.125, -0.02, 0.268, 0.012], [0.105, -0.07, 0.205, 0.012]], leather, 5);
-  for (const [y, z] of [[0.1, 0.268], [0.052, 0.32], [0.004, 0.326], [-0.042, 0.295]]) {
-    kit.dome([0, y, z], [0.034, 0.034, 0.022], gold);
-  }
-  // Lamas de la espalda y los costados.
-  addRing(kit, { y: 0.015, radius: [0.236, 0.19], from: 96, to: 264, count: 7, height: 0.075, thickness: 0.02, color: dark, flare: 4, z: 0.03 });
-  addRing(kit, { y: 0.085, radius: [0.232, 0.182], from: 92, to: 268, count: 7, height: 0.08, thickness: 0.02, color: iron, flare: 4, z: 0.022 });
-  addRing(kit, { y: 0.15, radius: [0.214, 0.166], from: 84, to: 276, count: 7, height: 0.075, thickness: 0.02, color: dark, flare: 5, z: 0.012 });
-  // Cinturón que sujeta el vientre por debajo, con una hebilla enorme.
-  addRing(kit, { y: -0.086, radius: [0.19, 0.182], from: -180, to: 180, count: 16, height: 0.034, thickness: 0.016, color: leather, z: 0.036 });
-  kit
-    .drum([0, -0.086, 0.224], [0.1, 0.07], [0.1, 0.07], 0.02, gold, 8, [1.5, 0, 0])
-    .drum([0, -0.086, 0.233], [0.056, 0.038], [0.056, 0.038], 0.02, dark, 8, [1.5, 0, 0])
-    // Peto alto: dos petos desiguales, y el izquierdo está reventado.
-    .loft([[0.142, 0.414, 0.33, 0.012], [0.19, 0.43, 0.318, 0.006], [0.25, 0.392, 0.272, -0.002], [0.286, 0.27, 0.21, 0]], iron, 14)
-    .plate([0.095, 0.212, 0.148], [0.15, 0.024], [0.13, 0.024], 0.1, iron, [0.16, 0.34, -0.05])
-    .plate([-0.1, 0.218, 0.146], [0.14, 0.024], [0.13, 0.024], 0.085, rust, [0.16, -0.36, 0.09])
-    .dome([-0.112, 0.184, 0.138], [0.11, 0.075, 0.06], VOID)
-    .plate([0, 0.2, 0.166], [0.03, 0.026], [0.05, 0.026], 0.12, gold, [0.12, 0, 0])
-    .drum([0, 0.292, 0.004], [0.25, 0.22], [0.19, 0.18], 0.04, gold, 12)
+    .drum([0, 0.302, -0.002], [0.24, 0.22], [0.2, 0.19], 0.026, GOLD, 16)
     // Lanzas rotas de combates que nadie recuerda.
     .limb([[0.1, 0.22, -0.13, 0.009], [0.19, 0.45, -0.32, 0.008]], wood, 5)
     .limb([[-0.06, 0.2, -0.15, 0.009], [-0.04, 0.4, -0.38, 0.008], [-0.03, 0.42, -0.395, 0.001]], wood, 5)
     .limb([[-0.14, 0.25, -0.1, 0.008], [-0.26, 0.38, -0.24, 0.007]], wood, 5)
-    .glow([[-0.155, 0.21, 0.142], [-0.11, 0.186, 0.17], [-0.135, 0.16, 0.16], [-0.08, 0.145, 0.178]], 0.008)
-    .glow([[-0.11, 0.186, 0.17], [-0.065, 0.2, 0.168]], 0.006)
-    .glow([[0.16, 0.255, 0.128], [0.13, 0.215, 0.158], [0.16, 0.17, 0.15], [0.145, 0.135, 0.17]], 0.006)
-    .glow([[0.07, 0.27, -0.13], [0.03, 0.22, -0.158], [0.08, 0.16, -0.172], [0.05, 0.1, -0.178], [0.09, 0.04, -0.172]], 0.008)
-    .glow([[0.19, 0.1, 0.165], [0.214, 0.055, 0.166], [0.196, 0.01, 0.196], [0.2, -0.03, 0.178]], 0.006)
-    .glow([[-0.2, 0.105, 0.15], [-0.186, 0.06, 0.204], [-0.214, 0.012, 0.166]], 0.006);
+    .glow([[0.07, 0.27, -0.135], [0.03, 0.22, -0.165], [0.08, 0.16, -0.18], [0.05, 0.1, -0.19]], 0.008);
   attach("torso");
 
-  buildHead(kit, gold);
+  buildColossalHead(kit, GOLD);
   attach("head");
 
   for (const [side, sign] of [["L", -1], ["R", 1]] as const) {
     const isLeft = side === "L";
-    // Brazos gruesos al aire; las hombreras se quedan cortas.
+    // Brazos gruesos y blandos al aire; las hombreras se quedan cortas.
     kit
-      .limb([[0, 0.02, 0, 0.084], [sign * 0.006, -0.09, 0, 0.086], [0, -0.19, 0, 0.062]], SKIN, 10)
-      .dome([sign * 0.022, 0.035, 0], [0.21, 0.15, 0.22], iron, [0, 0, sign * -0.3])
-      .drum([sign * 0.03, -0.012, 0], [0.196, 0.204], [0.208, 0.214], 0.042, dark, 8, [0, 0, sign * 0.14])
-      .drum([sign * 0.026, 0.066, 0], [0.18, 0.186], [0.15, 0.158], 0.018, gold, 8, [0, 0, sign * -0.3])
-      .drum([0, -0.13, 0], [0.156, 0.16], [0.166, 0.17], 0.024, leather, 10);
+      .loft([[-0.215, 0.07, 0.07, 0], [-0.2, 0.128, 0.13, 0], [-0.165, 0.168, 0.176, -0.008], [-0.11, 0.196, 0.212, -0.016], [-0.05, 0.2, 0.212, -0.012], [0.01, 0.188, 0.196, -0.004], [0.05, 0.13, 0.14, 0], [0.07, 0.03, 0.03, 0]], SKIN, { sides: 20, isSmooth: true })
+      .dome([sign * 0.018, 0.042, 0], [0.216, 0.13, 0.226], IRON, [0, 0, sign * -0.34])
+      .drum([sign * 0.026, 0, 0], [0.206, 0.216], [0.214, 0.222], 0.036, DARK, 10, [0, 0, sign * 0.1])
+      .drum([sign * 0.022, 0.07, 0], [0.18, 0.19], [0.15, 0.16], 0.018, GOLD, 10, [0, 0, sign * -0.34])
+      .drum([0, -0.142, -0.01], [0.184, 0.196], [0.194, 0.206], 0.02, LEATHER, 16);
     if (isLeft) {
       kit
-        .drum([sign * 0.026, -0.052, 0], [0.178, 0.186], [0.194, 0.2], 0.04, iron, 8, [0, 0, sign * 0.12])
-        .limb([[-0.08, 0.07, 0.03, 0.028], [-0.14, 0.1, 0.03, 0.02], [-0.18, 0.16, 0.015, 0.001]], gold, 5)
-        .limb([[-0.085, 0.055, -0.055, 0.024], [-0.145, 0.09, -0.075, 0.016], [-0.18, 0.15, -0.1, 0.001]], gold, 5);
+        .drum([sign * 0.024, -0.036, 0], [0.2, 0.212], [0.21, 0.222], 0.034, IRON, 10, [0, 0, sign * 0.1])
+        .limb([[-0.08, 0.07, 0.03, 0.028], [-0.14, 0.1, 0.03, 0.02], [-0.18, 0.16, 0.015, 0.001]], GOLD, 5)
+        .limb([[-0.085, 0.055, -0.055, 0.024], [-0.145, 0.09, -0.075, 0.016], [-0.18, 0.15, -0.1, 0.001]], GOLD, 5);
     } else {
-      kit.limb([[0.08, 0.07, 0.02, 0.028], [0.112, 0.1, 0.02, 0.019]], gold, 5);
+      kit.limb([[0.08, 0.07, 0.02, 0.028], [0.112, 0.1, 0.02, 0.019]], GOLD, 5);
     }
-    kit
-      .glow([[sign * 0.055, 0.09, 0.076], [sign * 0.085, 0.05, 0.094], [sign * 0.066, 0.01, 0.106]], 0.007)
-      .glow([[sign * 0.03, -0.07, 0.072], [sign * 0.05, -0.1, 0.06], [sign * 0.034, -0.14, 0.062]], 0.0045);
+    kit.glow([[sign * 0.055, 0.09, 0.08], [sign * 0.085, 0.05, 0.1], [sign * 0.066, 0.01, 0.112]], 0.007).glow([[sign * 0.05, -0.05, 0.085], [sign * 0.07, -0.085, 0.066], [sign * 0.05, -0.12, 0.076]], 0.0045);
     attach(`upperArm${side}`);
 
     kit
-      .limb([[0, 0.014, 0, 0.063], [0, -0.06, 0, 0.074], [0, -0.2, 0, 0.048]], SKIN, 10)
-      .drum([0, -0.125, 0], [0.116, 0.122], [0.148, 0.152], 0.1, iron, 8)
-      .drum([0, -0.074, 0], [0.15, 0.154], [0.156, 0.16], 0.018, gold, 8)
-      .drum([0, -0.176, 0], [0.112, 0.116], [0.12, 0.124], 0.018, gold, 8)
+      .loft([[-0.205, 0.088, 0.088, 0], [-0.18, 0.11, 0.114, 0], [-0.12, 0.152, 0.158, -0.002], [-0.06, 0.172, 0.18, -0.006], [-0.01, 0.156, 0.16, -0.002], [0.03, 0.08, 0.08, 0]], SKIN, { sides: 18, isSmooth: true })
+      .drum([0, -0.13, 0], [0.128, 0.134], [0.164, 0.17], 0.09, IRON, 10)
+      .drum([0, -0.082, 0], [0.166, 0.172], [0.172, 0.178], 0.016, GOLD, 10)
+      .drum([0, -0.178, 0], [0.12, 0.124], [0.13, 0.134], 0.016, GOLD, 10)
       // Manos carnosas, con los dedos cerrados sobre lo que agarran.
-      .dome([0, -0.212, 0.004], [0.098, 0.088, 0.104], SKIN)
-      .plate([0, -0.222, 0.042], [0.082, 0.04], [0.09, 0.044], 0.05, skin(TONE.scale(0.94)), [0.3, 0, 0])
-      .limb([[sign * -0.036, -0.2, 0.02, 0.02], [sign * -0.04, -0.222, 0.056, 0.014]], SKIN, 6)
-      .glow([[0.034, -0.095, 0.068], [0.012, -0.13, 0.068], [0.04, -0.158, 0.052]], 0.006);
+      .loft([[-0.268, 0.03, 0.03, 0.014], [-0.25, 0.08, 0.088, 0.012], [-0.222, 0.1, 0.106, 0.008], [-0.192, 0.09, 0.094, 0.002]], SKIN, { sides: 14, isSmooth: true });
+    for (const finger of [-1.5, -0.5, 0.5, 1.5]) {
+      kit.limb([[finger * 0.022, -0.222, 0.04, 0.0125], [finger * 0.022, -0.25, 0.058, 0.013], [finger * 0.021, -0.266, 0.036, 0.0115]], FOLD, 7);
+    }
+    kit
+      .limb([[sign * -0.042, -0.2, 0.02, 0.02], [sign * -0.046, -0.226, 0.054, 0.015]], SKIN, 8)
+      .glow([[0.034, -0.095, 0.078], [0.012, -0.13, 0.078], [0.04, -0.158, 0.062]], 0.006);
     attach(`forearm${side}`);
 
     // Muslos anchos bajo un calzón de tela, con quijotes solo por delante.
     kit
-      .limb([[0, 0.03, 0, 0.112], [0, -0.09, 0.002, 0.106], [0, -0.205, 0, 0.078]], lining, 10)
-      .plate([sign * 0.03, -0.1, 0.098], [0.12, 0.022], [0.15, 0.024], 0.14, iron, [0.12, sign * 0.3, 0])
-      .plate([sign * 0.1, -0.1, 0.02], [0.12, 0.02], [0.14, 0.022], 0.13, dark, [0.1, sign * 1.4, 0])
-      .drum([0, -0.176, 0], [0.17, 0.176], [0.184, 0.19], 0.024, leather, 10)
-      .glow([[sign * 0.05, -0.05, 0.11], [sign * 0.024, -0.095, 0.115], [sign * 0.058, -0.14, 0.1]], 0.006);
+      .loft([[-0.215, 0.13, 0.136, 0], [-0.19, 0.196, 0.2, 0], [-0.13, 0.25, 0.256, 0], [-0.05, 0.282, 0.286, -0.004], [0.03, 0.26, 0.26, 0], [0.07, 0.12, 0.12, 0]], skirt, { sides: 20, isSmooth: true })
+      .plate([sign * 0.034, -0.1, 0.124], [0.13, 0.022], [0.16, 0.024], 0.14, IRON, [0.12, sign * 0.28, 0])
+      .plate([sign * 0.124, -0.1, 0.03], [0.13, 0.02], [0.15, 0.022], 0.13, DARK, [0.1, sign * 1.35, 0])
+      .drum([0, -0.176, 0], [0.206, 0.212], [0.226, 0.232], 0.022, LEATHER, 16)
+      .glow([[sign * 0.05, -0.05, 0.137], [sign * 0.024, -0.095, 0.141], [sign * 0.058, -0.14, 0.125]], 0.006);
     attach(`thigh${side}`);
 
     kit
-      .limb([[0, 0.01, 0, 0.078], [0, -0.075, -0.008, 0.08], [0, -0.195, 0, 0.052]], lining, 10)
-      .dome([0, 0, 0.026], [0.156, 0.146, 0.156], gold)
-      .limb([[0, 0.012, 0.08, 0.034], [0, 0.045, 0.14, 0.001]], gold, 5)
-      .drum([0, -0.115, 0.002], [0.142, 0.15], [0.188, 0.194], 0.14, iron, 8)
-      .plate([0, -0.112, 0.088], [0.028, 0.02], [0.04, 0.026], 0.14, gold, [-0.08, 0, 0])
-      .glow([[sign * 0.055, -0.07, 0.066], [sign * 0.035, -0.11, 0.07], [sign * 0.058, -0.15, 0.054]], 0.005);
+      .loft([[-0.205, 0.108, 0.112, 0], [-0.16, 0.14, 0.15, -0.006], [-0.09, 0.186, 0.2, -0.014], [-0.02, 0.176, 0.18, -0.004], [0.03, 0.09, 0.09, 0]], skirt, { sides: 18, isSmooth: true })
+      .dome([0, 0, 0.03], [0.17, 0.15, 0.164], GOLD)
+      .limb([[0, 0.012, 0.09, 0.034], [0, 0.045, 0.15, 0.001]], GOLD, 5)
+      .drum([0, -0.115, 0.002], [0.152, 0.16], [0.206, 0.214], 0.14, IRON, 10)
+      .plate([0, -0.112, 0.096], [0.028, 0.02], [0.04, 0.026], 0.14, GOLD, [-0.1, 0, 0])
+      .glow([[sign * 0.06, -0.07, 0.074], [sign * 0.04, -0.11, 0.076], [sign * 0.062, -0.15, 0.058]], 0.005);
     attach(`shin${side}`);
 
     kit
-      .dome([0, 0.004, -0.006], [0.13, 0.1, 0.15], dark)
-      .plate([0, -0.022, 0.03], [0.14, 0.24], [0.105, 0.15], 0.046, iron)
-      .plate([0, -0.026, 0.13], [0.12, 0.06], [0.08, 0.03], 0.034, gold);
+      .dome([0, 0.004, -0.006], [0.14, 0.1, 0.156], DARK)
+      .plate([0, -0.022, 0.03], [0.15, 0.24], [0.115, 0.15], 0.046, IRON)
+      .plate([0, -0.026, 0.13], [0.13, 0.06], [0.09, 0.03], 0.034, GOLD);
     attach(`foot${side}`);
   }
 
   kit
     .limb([[0, 0, -0.17, 0.016], [0, 0, 0.09, 0.018]], new Color3(0.2, 0.14, 0.12), 6)
-    .dome([0, 0, -0.185], [0.055, 0.055, 0.055], gold)
-    .limb([[0, -0.13, 0.115, 0.014], [0, 0, 0.1, 0.03], [0, 0.13, 0.115, 0.014]], gold, 5)
-    .plate([0, 0, 0.105], [0.05, 0.07], [0.05, 0.07], 0.08, dark)
+    .dome([0, 0, -0.185], [0.055, 0.055, 0.055], GOLD)
+    .limb([[0, -0.13, 0.115, 0.014], [0, 0, 0.1, 0.03], [0, 0.13, 0.115, 0.014]], GOLD, 5)
+    .plate([0, 0, 0.105], [0.05, 0.07], [0.05, 0.07], 0.08, DARK)
     // Una losa de hierro mellada, más ancha hacia la punta.
     .blade(
       [[0.12, 0.1, 0], [0.27, 0.112, 0], [0.275, 0.094, 0.008], [0.43, 0.118, 0.002], [0.436, 0.1, -0.01], [0.58, 0.13, 0], [0.585, 0.114, 0.007], [0.69, 0.122, 0], [0.76, 0.012, 0.03]],
@@ -158,72 +204,4 @@ export function buildColossalKnight(kit: ArmorKit, attach: Attach, edge: Standar
     )
     .glow([[0, 0, 0.14], [0.001, 0.012, 0.26], [0, -0.012, 0.38], [0.001, 0.01, 0.5], [0, 0, 0.66]], 0.0225);
   attach("weapon", edge);
-}
-
-const TONE = new Color3(0.78, 0.57, 0.46);
-const SKIN = skin(TONE);
-const BLUSH = skin(new Color3(0.79, 0.545, 0.445));
-const HAIR = new Color3(0.62, 0.25, 0.1);
-const DARK_HAIR = HAIR.scale(0.72);
-const LIPS = new Color3(0.58, 0.24, 0.24);
-
-/** Cara redonda de mejillas llenas, gesto seguro y una melena cobriza bajo la corona rota. */
-function buildHead(kit: ArmorKit, gold: Color4): void {
-  kit
-    .limb([[0, -0.055, -0.01, 0.075], [0, 0.03, 0, 0.066]], SKIN, 10)
-    .loft(
-      [
-        [-0.004, 0.056, 0.05, 0.026],
-        [0.01, 0.094, 0.09, 0.014],
-        [0.034, 0.122, 0.116, 0.008],
-        [0.06, 0.126, 0.12, 0.004],
-        [0.086, 0.116, 0.116, 0.001],
-        [0.11, 0.104, 0.106, -0.004],
-        [0.13, 0.08, 0.086, -0.008],
-        [0.142, 0.036, 0.04, -0.01],
-      ],
-      SKIN,
-      12,
-    )
-    // Papada, mejillas y mentón.
-    .dome([0, -0.004, 0.018], [0.108, 0.05, 0.084], SKIN)
-    .dome([0.036, 0.045, 0.029], [0.056, 0.056, 0.05], BLUSH)
-    .dome([-0.036, 0.045, 0.029], [0.056, 0.056, 0.05], BLUSH)
-    .dome([0, 0.014, 0.043], [0.056, 0.034, 0.036], SKIN)
-    // Nariz corta y redonda.
-    .limb([[0, 0.082, 0.054, 0.007], [0, 0.06, 0.066, 0.011]], SKIN, 6)
-    .dome([0, 0.057, 0.067], [0.03, 0.02, 0.022], SKIN)
-    // Ojos, párpados y cejas altas: mira por encima del hombro.
-    .dome([0.026, 0.08, 0.049], [0.031, 0.019, 0.016], skin(TONE.scale(0.4)))
-    .dome([-0.026, 0.08, 0.049], [0.031, 0.019, 0.016], skin(TONE.scale(0.4)))
-    .plate([0.027, 0.089, 0.052], [0.036, 0.012], [0.03, 0.01], 0.007, skin(TONE.scale(0.88)), [0.1, 0.42, 0.06])
-    .plate([-0.027, 0.089, 0.052], [0.036, 0.012], [0.03, 0.01], 0.007, skin(TONE.scale(0.88)), [0.1, -0.42, -0.06])
-    .limb([[0.011, 0.099, 0.056, 0.0035], [0.028, 0.107, 0.051, 0.0045], [0.045, 0.1, 0.039, 0.002]], DARK_HAIR, 4)
-    .limb([[-0.011, 0.099, 0.056, 0.0035], [-0.028, 0.109, 0.051, 0.0045], [-0.045, 0.102, 0.039, 0.002]], DARK_HAIR, 4)
-    // Media sonrisa.
-    .limb([[-0.02, 0.032, 0.062, 0.003], [0, 0.0295, 0.0665, 0.0052], [0.022, 0.0355, 0.061, 0.0025]], LIPS, 5)
-    // Melena con cuerpo: enmarca la cara y cae por los hombros y la espalda.
-    .loft([[0.0, 0.15, 0.1, -0.035], [0.04, 0.16, 0.122, -0.028], [0.09, 0.15, 0.13, -0.02], [0.13, 0.12, 0.118, -0.018], [0.158, 0.06, 0.064, -0.02]], HAIR, 12)
-    .limb([[0, 0.1, -0.07, 0.066], [0, 0.0, -0.105, 0.082], [0.01, -0.11, -0.135, 0.07], [0.004, -0.2, -0.13, 0.03], [0, -0.24, -0.12, 0.004]], DARK_HAIR, 8);
-  for (const side of [-1, 1]) {
-    kit
-      .limb([[side * 0.014, 0.142, 0.026, 0.02], [side * 0.05, 0.122, 0.042, 0.022], [side * 0.071, 0.075, 0.03, 0.02], [side * 0.08, 0.02, 0.028, 0.022]], HAIR, 6)
-      .limb([[side * 0.08, 0.02, 0.028, 0.022], [side * 0.092, -0.035, 0.05, 0.028], [side * 0.088, -0.09, 0.085, 0.022], [side * 0.076, -0.135, 0.1, 0.004]], HAIR, 6)
-      .limb([[side * 0.07, 0.09, -0.02, 0.034], [side * 0.098, 0.02, -0.03, 0.04], [side * 0.12, -0.05, -0.03, 0.034], [side * 0.125, -0.115, -0.02, 0.006]], DARK_HAIR, 7);
-  }
-  kit
-    // Corona: algunas puntas se han roto.
-    .drum([0, 0.132, -0.01], [0.146, 0.142], [0.152, 0.148], 0.022, gold, 10, [-0.1, 0, 0])
-    .limb([[0, 0.138, 0.064, 0.013], [0, 0.21, 0.07, 0.001]], gold, 4)
-    .limb([[0.05, 0.138, 0.042, 0.012], [0.062, 0.196, 0.048, 0.001]], gold, 4)
-    .limb([[-0.05, 0.138, 0.042, 0.012], [-0.056, 0.162, 0.045, 0.008]], gold, 4)
-    .limb([[0.074, 0.138, -0.014, 0.012], [0.09, 0.182, -0.016, 0.001]], gold, 4)
-    .limb([[-0.074, 0.138, -0.014, 0.012], [-0.092, 0.198, -0.016, 0.001]], gold, 4)
-    .limb([[0.04, 0.134, -0.07, 0.012], [0.046, 0.158, -0.08, 0.007]], gold, 4)
-    .limb([[-0.04, 0.134, -0.07, 0.012], [-0.05, 0.19, -0.086, 0.001]], gold, 4)
-    .glow([[0.034, 0.0805, 0.056], [0.019, 0.0795, 0.0595]], 0.0046)
-    .glow([[-0.034, 0.0805, 0.056], [-0.019, 0.0795, 0.0595]], 0.0046)
-    .glow([[-0.058, 0.03, 0.032], [-0.046, 0.05, 0.056], [-0.054, 0.072, 0.042], [-0.044, 0.1, 0.038], [-0.03, 0.118, 0.042]], 0.0034)
-    .glow([[-0.046, 0.05, 0.056], [-0.03, 0.046, 0.0635]], 0.0024)
-    .glow([[0.03, -0.03, 0.062], [0.018, -0.012, 0.06], [0.03, 0.004, 0.056]], 0.0034);
 }

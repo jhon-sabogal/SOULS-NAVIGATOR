@@ -93,7 +93,7 @@ export class BossEffects {
     this.lane = createLane(`${id}Lane`, scene);
     this.circle = createRings(`${id}Circle`, scene, [[0, 0, 0.1], [0.86, 0, 0.2], [0.97, 0, 0.95], [1, 0, 0]]);
     this.wave = createRings(`${id}Wave`, scene, [[0.72, 0, 0], [0.96, 0, 0.7], [1, 0.02, 1], [1.015, 1, 0]]);
-    this.cracks = createCracks(`${id}Cracks`, scene, height > 3 ? 23 : 61);
+    this.cracks = createCracks(`${id}Cracks`, scene, definition.isMassive ? 23 : 61);
     this.rift = createRift(`${id}Rift`, scene, 37, RIFT_HALF_WIDTH);
     this.crest = createCrest(`${id}Crest`, scene, 19);
     for (const mesh of this.marks) mesh.material = createLightMaterial(`${mesh.name}Mat`, scene);
@@ -157,6 +157,8 @@ export class BossEffects {
   /** Polvo y grietas de cada momento del combate. */
   public onSignal(signal: BossSignal, position: Vector3): void {
     const { isMassive, height } = this.definition;
+    /** El colosal ya tiene sus propias medidas. */
+    const size = isMassive ? 1 : height / 2.8;
     switch (signal) {
       case "footstep":
         if (isMassive) this.puff(position, 0.5, 9);
@@ -166,12 +168,12 @@ export class BossEffects {
       case "fadeOut":
       case "fadeIn":
       case "swordDrop":
-        this.puff(position, 0.4, 16);
+        this.puff(position, 0.4 * size, 16 * size);
         break;
       case "landing":
       case "blade":
       case "stomp":
-        this.puff(position, 0.9, 45);
+        this.puff(position, 0.9 * size, 45 * size);
         break;
       case "pound":
         this.puff(position, 1.6, 70);
@@ -331,7 +333,7 @@ export class BossEffects {
         position.z + Math.cos(facing) * area.forward,
       );
       // La de un barrido va a ras de suelo; la de un cataclismo, no.
-      const height = this.definition.isMassive ? (strike.attack.isParryable ? 0.8 : 1.7) : 0.4;
+      const height = this.definition.isMassive ? (strike.attack.isParryable ? 0.8 : 1.7) : 0.6;
       this.wave.scaling.set(radius, height, radius);
       getLight(this.wave).emissiveColor.copyFrom(strike.attack.isParryable ? PARRYABLE : UNPARRYABLE);
       this.wave.visibility = 1;

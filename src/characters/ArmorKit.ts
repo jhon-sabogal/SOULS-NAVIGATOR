@@ -1,6 +1,7 @@
 import { Color3, Color4, Mesh, MeshBuilder, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import { createLimb, createRock, mergePainted, paint } from "@/world/island/MeshPainter";
 import { createRandom } from "@/world/island/Noise";
+import { type Layer, type SculptedShape, Sculptor } from "./Sculptor";
 
 export type Point = readonly [number, number, number];
 /** Ancho y fondo de una sección horizontal. */
@@ -73,16 +74,17 @@ export class ArmorKit {
 
   /**
    * Volumen continuo hecho de secciones ovaladas, de abajo arriba: cabezas, torsos y melenas. Cada una es
-   * [altura, ancho, fondo, adelanto]; con `sides` par queda una cara plana justo delante.
+   * [altura, ancho, fondo, adelanto]; con `sides` par queda una cara plana justo delante. `isSmooth` le quita
+   * las aristas: carne en vez de coraza.
    */
-  public loft(sections: readonly (readonly [number, number, number, number])[], color: Finish, sides = 10, x = 0): this {
+  public loft(sections: readonly (readonly [number, number, number, number])[], color: Finish, { sides = 10, isSmooth = false } = {}): this {
     const { height } = this;
     const positions: number[] = [];
     const indices: number[] = [];
     for (const [y, width, depth, z] of sections) {
       for (let i = 0; i < sides; i++) {
         const angle = (i / sides) * Math.PI * 2;
-        positions.push((x + (Math.cos(angle) * width) / 2) * height, y * height, (z + (Math.sin(angle) * depth) / 2) * height);
+        positions.push(((Math.cos(angle) * width) / 2) * height, y * height, (z + (Math.sin(angle) * depth) / 2) * height);
       }
     }
     const last = sections.length - 1;
@@ -96,12 +98,36 @@ export class ArmorKit {
     const data = new VertexData();
     data.positions = positions;
     data.indices = indices;
-    data.normals = new Array(positions.length).fill(0);
+    const normals: number[] = [];
+    VertexData.ComputeNormals(positions, indices, normals);
+    data.normals = normals;
     // Las demás piezas las llevan, y para unirlas todas deben tener lo mismo.
     data.uvs = new Array((positions.length / 3) * 2).fill(0);
     const mesh = new Mesh("loft", this.scene);
     data.applyToMesh(mesh);
-    return this.add(mesh, [0, 0, 0], [0, 0, 0], color);
+    return this.add(mesh, [0, 0, 0], [0, 0, 0], color, isSmooth);
+  }
+
+  /** Modela lo que va dentro de `build` a otra escala y en otro sitio. */
+  public scaled(scale: number, at: Point, build: (kit: ArmorKit) => void): this {
+    const inner = new ArmorKit(this.scene, this.height * scale, Math.floor(this.random() * 1000) + 1);
+    build(inner);
+    const { parts, lights } = inner.take();
+    for (const mesh of [...parts, ...lights]) mesh.position.addInPlaceFromFloats(at[0] * this.height, at[1] * this.height, at[2] * this.height);
+    this.parts.push(...parts);
+    this.lights.push(...lights);
+    return this;
+  }
+
+  /** Cabeza o cuerpo esculpido, con lo que lleve ceñido; devuelve el escultor para colocar cosas encima. */
+  public sculpt(shape: SculptedShape, ...layers: readonly Layer[]): Sculptor {
+    const sculptor = new Sculptor(this.scene, shape);
+    for (const mesh of [sculptor.createBody(), ...layers.map((layer) => sculptor.createLayer(layer))]) {
+      mesh.scaling.setAll(this.height);
+      mesh.bakeCurrentTransformIntoVertices();
+      this.parts.push(mesh);
+    }
+    return sculptor;
   }
 
   /** Pedrusco irregular; `size` es su radio en cada eje. */
@@ -216,10 +242,10 @@ export class ArmorKit {
     return meshes;
   }
 
-  private add(mesh: Mesh, at: Point, rotation: Point, color: Finish): this {
+  private add(mesh: Mesh, at: Point, rotation: Point, color: Finish, isSmooth = false): this {
     mesh.position.set(at[0] * this.height, at[1] * this.height, at[2] * this.height);
     mesh.rotation.set(...rotation);
-    this.parts.push(this.wear(mesh, color));
+    this.parts.push(this.wear(mesh, color, isSmooth));
     return this;
   }
 
@@ -243,10 +269,11 @@ export class ArmorKit {
   }
 
   /** Metal viejo: cada cara tiene un tono algo distinto y las partes bajas están más sucias. */
-  private wear(mesh: Mesh, color: Finish): Mesh {
+  private wear(mesh: Mesh, color: Finish, isSmooth = false): Mesh {
     const polish = color instanceof Color4 ? Math.min(1, color.a) : 0;
-    mesh.convertToFlatShadedMesh();
-    paint(mesh, new Color3(color.r, color.g, color.b), 0.3, [polish, polish]);
+    if (!isSmooth) mesh.convertToFlatShadedMesh();
+    paint(mesh, new Color3(color.r, color.g, color.b), isSmooth ? 0.12 : 0.3, [polish, polish]);
+    if (isSmooth) return mesh;
     const colors = mesh.getVerticesData(VertexBuffer.ColorKind);
     if (!colors) return mesh;
     for (let vertex = 0; vertex < colors.length / 4; vertex += 3) {

@@ -27,9 +27,9 @@ export const KNIGHT_PROPORTIONS: Record<BossId, Omit<Proportions, "height">> = {
     neckHeight: 0.285, neckForward: 0.012, gripSpacing: 0.075,
   },
   colossalKnight: {
-    hipHeight: 0.43, hipWidth: 0.105, thigh: 0.205, shin: 0.195, ankle: 0.045,
-    waist: 0.05, shoulderHeight: 0.26, shoulderWidth: 0.18, upperArm: 0.19, forearm: 0.2,
-    neckHeight: 0.32, neckForward: 0.03, gripSpacing: 0.12, girth: 0.28,
+    hipHeight: 0.43, hipWidth: 0.118, thigh: 0.205, shin: 0.195, ankle: 0.045,
+    waist: 0.05, shoulderHeight: 0.255, shoulderWidth: 0.212, upperArm: 0.19, forearm: 0.2,
+    neckHeight: 0.32, neckForward: 0.03, gripSpacing: 0.12, girth: 0.33,
   },
 };
 
@@ -58,6 +58,6 @@ export function createKnightModel(id: BossId, name: string, scene: Scene, rig: H
     cape: new Cape(`${name}Cape`, scene, rig, isSwift
       ? { width: 0.085, bottomWidth: 0.15, length: 0.6, back: 0.075, color: new Color3(0.4, 0.07, 0.13) }
       : { width: 0.16, bottomWidth: 0.24, length: 0.56, back: 0.17, color: new Color3(0.23, 0.17, 0.27) }),
-    blade: isSwift ? { from: 0.08 * height, to: 0.73 * height } : { from: 0.12 * height, to: 0.76 * height },
+    blade: isSwift ? { from: 0.08 * height, to: 0.66 * height } : { from: 0.12 * height, to: 0.76 * height },
   };
 }

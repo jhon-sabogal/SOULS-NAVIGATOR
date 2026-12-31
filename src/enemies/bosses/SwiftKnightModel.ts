@@ -1,7 +1,8 @@
-import { Color3, type Color4, type StandardMaterial } from "@babylonjs/core";
+import { Color3, type StandardMaterial } from "@babylonjs/core";
 import type { ArmorKit } from "@/characters/ArmorKit";
-import { metal, skin } from "@/characters/Materials";
-import { addRing, type Attach, VOID } from "./KnightParts";
+import { metal } from "@/characters/Materials";
+import { type Attach, VOID } from "./KnightParts";
+import { buildSwiftHead } from "./SwiftKnightHead";
 
 /**
  * Noble venido a menos dentro de una armadura que ya no le pertenece: yelmo roto que deja la cara al
@@ -46,7 +47,7 @@ export function buildSwiftKnight(kit: ArmorKit, attach: Attach, edge: StandardMa
     .glow([[0.03, 0.2, -0.064], [0.012, 0.16, -0.062], [0.034, 0.12, -0.054]], 0.0042);
   attach("torso");
 
-  buildHead(kit, { steel, dark, gold, cloth });
+  buildSwiftHead(kit, { steel, dark, gold });
   attach("head");
 
   for (const [side, sign] of [["L", -1], ["R", 1]] as const) {
@@ -103,86 +104,7 @@ export function buildSwiftKnight(kit: ArmorKit, attach: Attach, edge: StandardMa
     .dome([0, 0, -0.105], [0.034, 0.034, 0.034], gold)
     .limb([[0, -0.085, 0.085, 0.004], [0, -0.05, 0.062, 0.012], [0, 0, 0.056, 0.015], [0, 0.05, 0.062, 0.012], [0, 0.085, 0.085, 0.004]], gold, 5)
     // Hoja mellada: los tramos no terminan de encajar.
-    .blade([[0.06, 0.05, 0], [0.24, 0.046, 0], [0.245, 0.038, 0.004], [0.4, 0.042, 0.001], [0.405, 0.034, -0.004], [0.6, 0.034, 0], [0.73, 0.002, 0]], 0.014, metal(0.72, 0.75, 0.84))
-    .glow([[0, 0, 0.075], [0.0005, 0.004, 0.2], [0, -0.004, 0.33], [0.0005, 0.003, 0.46], [0, 0, 0.6]], 0.0095);
+    .blade([[0.06, 0.05, 0], [0.24, 0.046, 0], [0.245, 0.038, 0.004], [0.38, 0.042, 0.001], [0.385, 0.034, -0.004], [0.55, 0.034, 0], [0.66, 0.002, 0]], 0.014, metal(0.72, 0.75, 0.84))
+    .glow([[0, 0, 0.075], [0.0005, 0.004, 0.2], [0, -0.004, 0.31], [0.0005, 0.003, 0.43], [0, 0, 0.55]], 0.0095);
   attach("weapon", edge);
-}
-
-type Metals = Record<"steel" | "dark" | "gold", Color4> & { cloth: Color3 };
-
-const TONE = new Color3(0.83, 0.68, 0.58);
-const SKIN = skin(TONE);
-const HAIR = new Color3(0.2, 0.135, 0.095);
-const GREY = new Color3(0.54, 0.5, 0.47);
-/** Coronilla: entre el pelo se ve la piel. */
-const THIN_HAIR = Color3.Lerp(TONE, HAIR, 0.62);
-const LIPS = new Color3(0.56, 0.35, 0.31);
-
-/** Cara ovalada de frente despejada, pelo corto con entradas y canas en las sienes; media cara, agrietada. */
-function buildHead(kit: ArmorKit, { steel, dark, gold, cloth }: Metals): void {
-  kit
-    .limb([[0, -0.035, -0.004, 0.031], [0, 0.03, 0.002, 0.033]], SKIN, 8)
-    .loft(
-      [
-        [0.008, 0.034, 0.036, 0.024],
-        [0.02, 0.062, 0.066, 0.014],
-        [0.04, 0.083, 0.086, 0.008],
-        [0.064, 0.09, 0.096, 0.004],
-        [0.088, 0.089, 0.101, 0.001],
-        [0.11, 0.087, 0.1, -0.003],
-        [0.127, 0.076, 0.088, -0.007],
-        [0.139, 0.052, 0.062, -0.01],
-        [0.144, 0.022, 0.028, -0.011],
-      ],
-      SKIN,
-    )
-    // Mejillas llenas, mentón redondo y orejas.
-    .dome([0.025, 0.05, 0.026], [0.036, 0.042, 0.03], SKIN)
-    .dome([-0.025, 0.05, 0.026], [0.036, 0.042, 0.03], SKIN)
-    .dome([0, 0.02, 0.032], [0.042, 0.026, 0.026], SKIN)
-    .dome([-0.047, 0.072, -0.004], [0.012, 0.03, 0.02], SKIN)
-    // Nariz recta y prominente.
-    .plate([0, 0.074, 0.055], [0.0135, 0.024], [0.0085, 0.01], 0.038, skin(TONE.scale(1.04)), [-0.12, 0, 0])
-    .plate([0, 0.0555, 0.057], [0.0185, 0.013], [0.0145, 0.021], 0.007, skin(TONE.scale(0.9)))
-    // Ojos pequeños y hundidos bajo unas cejas marcadas.
-    .dome([0.0195, 0.0835, 0.0425], [0.021, 0.011, 0.011], skin(TONE.scale(0.42)))
-    .dome([-0.0195, 0.0835, 0.0425], [0.021, 0.011, 0.011], skin(TONE.scale(0.42)))
-    .plate([0.021, 0.0945, 0.0455], [0.029, 0.008], [0.025, 0.006], 0.0055, HAIR, [0, 0.42, 0.14])
-    .plate([-0.021, 0.0945, 0.0455], [0.029, 0.008], [0.025, 0.006], 0.0055, HAIR, [0, -0.42, -0.14])
-    // Boca discreta, con la comisura caída.
-    .plate([0, 0.0395, 0.0495], [0.036, 0.008], [0.028, 0.008], 0.0032, LIPS)
-    .plate([0, 0.0358, 0.049], [0.02, 0.008], [0.03, 0.008], 0.0034, LIPS.scale(1.18))
-    // Pelo corto a los lados y por detrás; delante solo queda un mechón entre las entradas.
-    .loft([[0.05, 0.09, 0.07, -0.016], [0.08, 0.098, 0.09, -0.01], [0.112, 0.099, 0.094, -0.012], [0.134, 0.086, 0.084, -0.016], [0.15, 0.05, 0.054, -0.02]], HAIR)
-    .dome([0, 0.142, -0.004], [0.062, 0.022, 0.06], THIN_HAIR)
-    .limb([[-0.004, 0.147, -0.004, 0.015], [0, 0.144, 0.02, 0.014], [0.006, 0.133, 0.036, 0.003]], THIN_HAIR, 6)
-    .limb([[0.045, 0.118, 0.006, 0.008], [0.0465, 0.096, 0.012, 0.008], [0.046, 0.072, 0.012, 0.003]], GREY, 5)
-    .limb([[-0.045, 0.118, 0.006, 0.008], [-0.0465, 0.096, 0.012, 0.008], [-0.046, 0.072, 0.012, 0.003]], GREY, 5)
-    .limb([[-0.03, 0.128, -0.02, 0.008], [-0.036, 0.112, -0.05, 0.007]], GREY, 4)
-    .limb([[0.026, 0.132, -0.024, 0.007], [0.034, 0.108, -0.052, 0.007]], GREY, 4);
-
-  // Lo que queda del yelmo: rodea la nuca y protege la mejilla izquierda.
-  addRing(kit, { y: 0.064, radius: [0.056, 0.062], from: 78, to: 282, count: 6, height: 0.082, thickness: 0.01, color: steel, flare: 7, z: -0.008 });
-  addRing(kit, { y: 0.108, radius: [0.055, 0.06], from: 66, to: 294, count: 7, height: 0.014, thickness: 0.013, color: gold, z: -0.008 });
-  addRing(kit, { y: 0.02, radius: [0.06, 0.068], from: 110, to: 250, count: 4, height: 0.03, thickness: 0.01, color: dark, flare: 24, z: -0.01 });
-  kit
-    .plate([-0.047, 0.05, 0.018], [0.03, 0.009], [0.046, 0.009], 0.062, steel, [0.1, -1.12, 0.12])
-    .plate([-0.041, 0.024, 0.032], [0.02, 0.009], [0.034, 0.009], 0.026, gold, [0.1, -0.95, 0.3])
-    // Cresta partida a media coronilla.
-    .limb([[0, 0.116, -0.07, 0.009], [0, 0.148, -0.05, 0.008], [0.004, 0.158, -0.022, 0.003]], gold, 4)
-    .limb([[0, 0.12, -0.066, 0.01], [0, 0.17, -0.085, 0.022], [0, 0.145, -0.13, 0.022], [0, 0.08, -0.155, 0.014], [0, 0.0, -0.15, 0.003]], cloth, 5)
-    // Ala izquierda entera y derecha partida.
-    .limb([[-0.055, 0.085, -0.004, 0.012], [-0.082, 0.14, -0.034, 0.013], [-0.088, 0.215, -0.078, 0.002]], gold, 4)
-    .limb([[-0.056, 0.076, -0.014, 0.01], [-0.082, 0.118, -0.048, 0.011], [-0.09, 0.17, -0.098, 0.002]], gold, 4)
-    .limb([[-0.056, 0.066, -0.024, 0.009], [-0.078, 0.092, -0.058, 0.01], [-0.086, 0.12, -0.108, 0.002]], gold, 4)
-    .limb([[0.055, 0.085, -0.004, 0.012], [0.076, 0.124, -0.026, 0.01]], gold, 4)
-    .limb([[0.056, 0.072, -0.018, 0.01], [0.078, 0.098, -0.05, 0.006]], gold, 4)
-    // Dentro no queda nadie: la mandíbula derecha se ha desprendido y asoma lo que lo mueve.
-    .dome([0.031, 0.029, 0.021], [0.03, 0.026, 0.028], VOID)
-    .glow([[0.0255, 0.0838, 0.0465], [0.0135, 0.0826, 0.0495]], 0.0027)
-    .glow([[-0.0255, 0.0838, 0.0465], [-0.0135, 0.0826, 0.0495]], 0.0027)
-    .glow([[0.045, 0.036, 0.026], [0.034, 0.028, 0.036], [0.022, 0.02, 0.036]], 0.0026)
-    .glow([[0.04, 0.042, 0.032], [0.037, 0.06, 0.034], [0.041, 0.074, 0.026], [0.038, 0.1, 0.03], [0.024, 0.118, 0.04]], 0.0021)
-    .glow([[0.041, 0.074, 0.026], [0.046, 0.082, 0.012]], 0.0016)
-    .glow([[-0.012, -0.022, 0.028], [-0.004, -0.008, 0.031], [-0.012, 0.004, 0.031]], 0.0024);
 }

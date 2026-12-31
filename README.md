@@ -77,7 +77,7 @@ Enemigos: **Acechador** (ágil), **Guardián Antiguo** (humanoide), **Coloso Mus
 
 ## Los dos jefes
 
-El **Caballero Veloz** es un noble venido a menos dentro de una armadura rota, con la cara al descubierto y la mirada siempre puesta en ti. El **Caballero Colosal**, una mole coronada de melena cobriza a la que ninguna armadura abarca del todo.
+El **Caballero Veloz** es un noble venido a menos dentro de una armadura rota: cuatro metros y medio, dos veces y media tu altura, con la cara al descubierto y la mirada siempre puesta en ti. El **Caballero Colosal**, una mole coronada de larga melena oscura y porte seguro, a la que ninguna armadura abarca del todo.
 
 Se puede ir a por cualquiera desde el principio y en el orden que se quiera. Cada uno tiene una hoguera cerca de su arena.
 
@@ -110,7 +110,8 @@ Modelos, texturas, música y sonidos se generan con código: no hay archivos de 
 | Jefes: vida, daño, tiempos, patrones y descansos | `src/enemies/bosses/SwiftKnight.ts` y `ColossalKnight.ts` |
 | Animaciones de los golpes de cada jefe | `src/enemies/bosses/SwiftClips.ts` y `ColossalClips.ts` |
 | Modelos de las armas, y sus auras y efectos | `src/player/WeaponModels.ts` y `PlayerEffects.ts` |
-| Aspecto de cada jefe | `src/enemies/bosses/SwiftKnightModel.ts` y `ColossalKnightModel.ts` |
+| Armadura y cuerpo de cada jefe | `src/enemies/bosses/SwiftKnightModel.ts` y `ColossalKnightModel.ts` |
+| Cara y pelo de cada jefe | `src/enemies/bosses/SwiftKnightHead.ts` y `ColossalKnightHead.ts`, esculpidos con `src/characters/Sculptor.ts` |
 | Zonas, caminos, montañas, río y hogueras (el terreno se adapta solo) | `src/world/island/IslandLayout.ts` |
 | Mansión, explanada, muelles y casetas de la Isla Abandonada | `src/world/island/PrivateIsland.ts` |
 | Luz, cielo y niebla de cada zona, del menú y de los jefes | `src/world/environment/Moods.ts` |

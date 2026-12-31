@@ -34,8 +34,8 @@ interface Orb {
 }
 
 const POOL_SIZE = { orb: 16, blade: 14 };
-/** Los suspendidos forman un arco sobre el hombro de quien los lanza: radio, altura del centro y grados a cada lado. */
-const HOVER = { radius: 1.35, height: 1.55, degrees: 78, followRate: 7 };
+/** Los suspendidos forman un arco sobre quien los lanza: radio y altura del centro, en partes de la suya, y grados a cada lado. */
+const HOVER = { radius: 0.5, height: 0.62, degrees: 78, followRate: 7 };
 /** Segundos antes de salir en que crece, para avisar. */
 const HOVER_WARNING = 0.3;
 const GOLD = { core: new Color3(1, 0.7, 0.08), glow: new Color3(1, 0.62, 0.1) };
@@ -76,7 +76,7 @@ export class EnemyOrbs {
       /** De -0,5 a 0,5: su lugar en el abanico. */
       const place = orbFan.count > 1 ? i / (orbFan.count - 1) - 0.5 : 0;
       if (orbHover) {
-        const offset = getHoverOffset(direction, place);
+        const offset = getHoverOffset(direction, place, enemy.height);
         const timeLeft = orbHover.delaySeconds + i * orbHover.gapSeconds;
         const position = enemy.position.add(offset);
         this.release(position, direction, attack, enemy, position, { offset, timeLeft });
@@ -174,11 +174,11 @@ function getDirection(origin: Vector3, { orbSpeed = 1, orbLead = 0 }: AttackDefi
 }
 
 /** Lugar del arco que le toca a un proyectil suspendido; `place` va de -0,5 a 0,5. */
-function getHoverOffset({ x, z }: Vector3, place: number): Vector3 {
+function getHoverOffset({ x, z }: Vector3, place: number, size: number): Vector3 {
   const angle = (place * 2 * HOVER.degrees * Math.PI) / 180;
   const length = Math.hypot(x, z) || 1;
-  const side = Math.sin(angle) * HOVER.radius;
-  return new Vector3((z / length) * side, HOVER.height + Math.cos(angle) * HOVER.radius, (-x / length) * side);
+  const side = Math.sin(angle) * HOVER.radius * size;
+  return new Vector3((z / length) * side, (HOVER.height + Math.cos(angle) * HOVER.radius) * size, (-x / length) * side);
 }
 
 /** Gira una dirección sobre el eje vertical. */

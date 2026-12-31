@@ -489,7 +489,7 @@ export class GameSession {
       focus: focus.addInPlaceFromFloats(0, 0.35, 0),
       alpha: alpha + 0.38,
       beta: 1.34,
-      distance: 4.6 + Math.min(4, distance * 0.35) + (boss.isMassive ? 2.4 : 0),
+      distance: 4.6 + Math.min(4, distance * 0.35) + boss.height * 0.46,
       drift: 0.012,
       rate: 1.3,
     });

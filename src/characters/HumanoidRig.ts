@@ -60,8 +60,8 @@ export class HumanoidRig {
   /** Grados que se giran cadera y piernas hacia donde se camina, sin mover el torso. */
   public heading = 0;
 
-  /** Hacia dónde mira, en grados respecto al cuerpo, y cuánto manda eso sobre la postura, de 0 a 1. */
-  public readonly gaze = { yaw: 0, weight: 0 };
+  /** Hacia dónde mira, en grados respecto al cuerpo y hacia abajo, y cuánto manda eso sobre la postura, de 0 a 1. */
+  public readonly gaze = { yaw: 0, pitch: 0, weight: 0 };
 
   /** El arma va en la mano; al morir la suelta y sigue su propio camino. */
   private isWeaponHeld = true;
@@ -103,9 +103,10 @@ export class HumanoidRig {
       head.position,
     );
     const posed = pose.twist * 0.35 + pose.headYaw;
-    const { yaw, weight } = this.gaze;
+    const posedPitch = pose.lean * 0.45 + pose.headPitch;
+    const { yaw, pitch, weight } = this.gaze;
     const watching = Math.max(pose.twist - MAX_NECK_TURN, Math.min(pose.twist + MAX_NECK_TURN, yaw));
-    setRotation(head, posed + (watching - posed) * weight, pose.lean * 0.45 + pose.headPitch, pose.tilt * 0.3);
+    setRotation(head, posed + (watching - posed) * weight, posedPitch + (pitch - posedPitch) * weight, pose.tilt * 0.3);
 
     this.placeLeg("L", -1, new Vector3(pose.footLX, pose.footLY, pose.footLZ), this.step.left);
     this.placeLeg("R", 1, new Vector3(pose.footRX, pose.footRY, pose.footRZ), this.step.right);

@@ -69,11 +69,12 @@ const CORPSE_GIRTH = 0.36;
 const CORPSE_PUSH_SPEED = 3.2;
 const VANISH_SECONDS = 1.6;
 /** Distancia del jugador a la que reaparece tras hacerse sombra, y lo que tarda en disolverse. */
-const SHADOW_DISTANCE = 3.8;
+const SHADOW_DISTANCE = 5;
 const SHADOW_FADE_SECONDS = 0.14;
 const ACTIVE_DISTANCE = 110;
-/** Grados que puede girar la cabeza sin mover el cuerpo. */
+/** Grados que puede girar la cabeza sin mover el cuerpo, y los que puede agacharla. */
 const MAX_GAZE = 100;
+const MAX_GAZE_DOWN = 38;
 /** Los especiales no salen nada más empezar el combate ni al cambiar de fase. */
 const FIRST_SPECIAL_DELAY = 8;
 
@@ -874,6 +875,9 @@ export class Boss implements Opponent {
     const angle = this.getAngleTo(watched) - rig.root.rotation.y;
     const yaw = (Math.atan2(Math.sin(angle), Math.cos(angle)) * 180) / Math.PI;
     gaze.yaw += (Math.max(-MAX_GAZE, Math.min(MAX_GAZE, yaw)) - gaze.yaw) * damp(16, dt);
+    const eyes = rig.bones.head.getAbsolutePosition().y;
+    const down = Math.atan2(eyes - watched.y - GameConfig.player.height * 0.8, Math.max(0.5, this.getDistance(watched)));
+    gaze.pitch += (Math.max(-10, Math.min(MAX_GAZE_DOWN, (down * 180) / Math.PI)) - gaze.pitch) * damp(12, dt);
   }
 
   private present(dt: number): void {

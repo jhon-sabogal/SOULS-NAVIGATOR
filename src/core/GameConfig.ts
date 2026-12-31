@@ -217,7 +217,7 @@ export const GameConfig = {
     lockOnBreakRange: 60,
     /** Encuadre: metros que se aleja la cámara e inclinación al fijarlo. */
     framing: {
-      swiftKnight: { extraDistance: 0.6, lockOnBeta: 1.13 },
+      swiftKnight: { extraDistance: 1.6, lockOnBeta: 1.45 },
       colossalKnight: { extraDistance: 3.6, lockOnBeta: 1.38 },
     },
     /** Parte de la experiencia que da vencerlo de nuevo. */

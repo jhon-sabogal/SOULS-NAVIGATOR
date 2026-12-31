@@ -1,5 +1,7 @@
 /** Vida de cualquier entidad (jugador o enemigo). */
 export class HealthSystem {
+  /** La vida no baja de aquí: los jefes lo usan para no saltarse su cambio de fase. */
+  public minimum = 0;
   private value: number;
 
   constructor(private maximum: number) {
@@ -26,7 +28,7 @@ export class HealthSystem {
   }
 
   public takeDamage(amount: number): void {
-    this.value = Math.max(0, this.value - Math.max(0, amount));
+    this.value = Math.max(this.minimum, this.value - Math.max(0, amount));
   }
 
   public heal(amount: number): void {

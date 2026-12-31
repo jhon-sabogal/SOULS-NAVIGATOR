@@ -6,6 +6,17 @@ export type AttackPhase = "windup" | "active" | "recovery";
 
 export type AttackAnimation = "slash" | "overhead" | "thrust" | "cast" | "drink";
 
+/**
+ * Zona que alcanza un golpe:
+ * - `sector`: abanico frente al atacante.
+ * - `lane`: franja recta hacia delante, para estocadas y golpes verticales.
+ * - `wave`: onda que nace en un punto delante del atacante y crece hasta `range` durante la fase activa.
+ */
+export type AttackArea =
+  | { shape: "sector" }
+  | { shape: "lane"; halfWidth: number }
+  | { shape: "wave"; forward: number };
+
 export interface AttackDefinition {
   id: string;
   kind: AttackKind;
@@ -20,6 +31,8 @@ export interface AttackDefinition {
   range: number;
   /** Apertura total del golpe, en grados. */
   arcDegrees: number;
+  /** Forma de la zona de impacto; un sector si se omite. */
+  area?: AttackArea;
   /** Metros que avanza el atacante durante la fase activa; 0 si se omite. */
   lungeDistance?: number;
   /** Golpes repartidos en la fase activa; 1 si se omite. */

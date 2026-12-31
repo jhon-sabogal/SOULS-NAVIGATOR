@@ -7,8 +7,8 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
+import { getAimPoint, type Opponent } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
-import type { Enemy } from "@/enemies/Enemy";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 
 export type ProjectileKind = "projectile" | "fire";
@@ -20,7 +20,7 @@ export interface ProjectileLaunch {
   /** Normalizada. */
   direction: Vector3;
   /** Enemigo hacia el que se corrige el rumbo, o null para volar recto. */
-  target: Enemy | null;
+  target: Opponent | null;
 }
 
 export interface ProjectileImpact {
@@ -28,7 +28,7 @@ export interface ProjectileImpact {
   kind: ProjectileKind;
   position: Vector3;
   /** null si chocó con el escenario. */
-  enemy: Enemy | null;
+  enemy: Opponent | null;
 }
 
 interface Projectile {
@@ -46,7 +46,7 @@ export class ProjectileSystem {
   constructor(
     private readonly scene: Scene,
     private readonly collision: CollisionWorld,
-    private readonly enemies: readonly Enemy[],
+    private readonly enemies: readonly Opponent[],
   ) {
     this.pools = {
       projectile: this.createPool("projectile", new Color3(0.55, 0.75, 1)),
@@ -119,7 +119,7 @@ export class ProjectileSystem {
 
   private steer(flight: ProjectileLaunch, position: Vector3, maxAngle: number): void {
     if (!flight.target || flight.target.health.isDead) return;
-    const wanted = this.getChest(flight.target).subtractInPlace(position).normalize();
+    const wanted = getAimPoint(flight.target).subtractInPlace(position).normalize();
     const angle = Math.acos(Math.min(1, Math.max(-1, Vector3.Dot(flight.direction, wanted))));
     if (angle < 0.0001) return;
     Vector3.LerpToRef(flight.direction, wanted, Math.min(1, maxAngle / angle), flight.direction);
@@ -127,12 +127,12 @@ export class ProjectileSystem {
   }
 
   /** Barre el tramo entero, para que un proyectil rápido no atraviese a nadie a pocos FPS. */
-  private findEnemyOnPath(from: Vector3, to: Vector3): Enemy | null {
+  private findEnemyOnPath(from: Vector3, to: Vector3): Opponent | null {
     const path = to.subtract(from);
     const lengthSquared = path.x * path.x + path.z * path.z;
-    let closest: { enemy: Enemy; t: number } | null = null;
+    let closest: { enemy: Opponent; t: number } | null = null;
     for (const enemy of this.enemies) {
-      if (enemy.health.isDead) continue;
+      if (enemy.health.isDead || !enemy.isSolid) continue;
       const { radius, height } = enemy;
       const reach = radius + GameConfig.magic.projectileRadius;
       const dx = enemy.position.x - from.x;
@@ -148,12 +148,8 @@ export class ProjectileSystem {
     return closest?.enemy ?? null;
   }
 
-  private getChest(enemy: Enemy): Vector3 {
-    return enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
-  }
-
-  private getContactPoint(from: Vector3, enemy: Enemy): Vector3 {
-    const chest = this.getChest(enemy);
+  private getContactPoint(from: Vector3, enemy: Opponent): Vector3 {
+    const chest = getAimPoint(enemy);
     const outward = from.subtract(chest);
     outward.y = 0;
     return chest.add(outward.normalize().scaleInPlace(enemy.radius));

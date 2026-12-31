@@ -40,7 +40,8 @@ export class CombatFeedback {
 
     switch (event.type) {
       case "swing":
-        audio.play(isHeavy ? "swingHeavy" : "swingLight");
+        if (event.enemy?.isBoss) audio.play(event.enemy.isMassive ? "colossalSwing" : "bladeSwing");
+        else audio.play(isHeavy ? "swingHeavy" : "swingLight");
         break;
       case "dodge":
         audio.play("dodge");
@@ -92,7 +93,12 @@ export class CombatFeedback {
         this.feel(feedback.ultimateHit);
         break;
       case "unparryableWarning":
-        audio.play("warning");
+        // Cada jefe tiene su propio aviso, que lanza BossFeedback.
+        if (!event.enemy?.isBoss) audio.play("warning");
+        break;
+      case "enemyProtected":
+        vfx.playImpact("protected", position);
+        audio.play("protected");
         break;
       case "enemyHit":
         this.playHit(event);
@@ -105,9 +111,10 @@ export class CombatFeedback {
         hud.showMessage("Golpe crítico", "#ffd98a");
         break;
       case "parrySuccess":
-        vfx.playImpact("parry", position);
-        audio.play("parry");
-        this.feel(feedback.parry);
+        // Misma recompensa siempre; contra un coloso solo cambia cómo se siente.
+        vfx.playImpact(event.enemy?.isMassive ? "heavyParry" : "parry", position);
+        audio.play(event.enemy?.isMassive ? "heavyParry" : "parry");
+        this.feel(event.enemy?.isMassive ? feedback.heavyParry : feedback.parry);
         hud.showMessage("¡Parry!", "#8fd8ff", combat.vulnerableSeconds);
         break;
       case "parryFailed":
@@ -122,7 +129,7 @@ export class CombatFeedback {
         this.hurt(event);
         break;
       case "enemyDied":
-        audio.play("enemyDeath");
+        if (!event.enemy?.isBoss) audio.play("enemyDeath");
         break;
       case "playerDied":
         audio.play("playerDeath");

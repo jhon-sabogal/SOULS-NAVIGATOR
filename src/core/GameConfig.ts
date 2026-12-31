@@ -149,6 +149,22 @@ export const GameConfig = {
     deathFallSeconds: 0.5,
     corpseSeconds: 1.6,
   },
+  /** Comportamiento común de los jefes; lo propio de cada uno está en enemies/bosses. */
+  boss: {
+    /** Distancia a la que se puede fijar a un jefe, y a la que se suelta. */
+    lockOnRange: 45,
+    lockOnBreakRange: 60,
+    /** Encuadre: metros que se aleja la cámara e inclinación al fijarlo. */
+    framing: {
+      swiftKnight: { extraDistance: 0.6, lockOnBeta: 1.13 },
+      colossalKnight: { extraDistance: 3.6, lockOnBeta: 1.38 },
+    },
+    /** Parte de la experiencia que da vencerlo de nuevo. */
+    rematchExperienceRatio: 0.25,
+    challengeReach: 3,
+    /** Cuánto se oscurece el ambiente durante el combate, de 0 a 1. */
+    gloom: 0.75,
+  },
   /** Efecto de cada impacto sobre el tiempo y la cámara (sacudida en metros). */
   feedback: {
     lightHit: {
@@ -170,6 +186,20 @@ export const GameConfig = {
     parry: {
       time: { scale: 0.1, holdSeconds: 0.12, recoverySeconds: 0.3 },
       shake: { intensity: 0.09, seconds: 0.22 },
+    },
+    heavyParry: {
+      time: { scale: 0.07, holdSeconds: 0.17, recoverySeconds: 0.38 },
+      shake: { intensity: 0.2, seconds: 0.4 },
+    },
+    bossStep: { intensity: 0.035, seconds: 0.16 },
+    bossSlam: { intensity: 0.17, seconds: 0.4 },
+    bossBurst: {
+      time: { scale: 0.2, holdSeconds: 0.1, recoverySeconds: 0.25 },
+      shake: { intensity: 0.32, seconds: 0.8 },
+    },
+    bossDeath: {
+      time: { scale: 0.18, holdSeconds: 0.45, recoverySeconds: 0.9 },
+      shake: { intensity: 0.14, seconds: 0.6 },
     },
     lightHurt: {
       time: { scale: 0.05, holdSeconds: 0.05, recoverySeconds: 0 },
@@ -194,6 +224,9 @@ export const GameConfig = {
   },
   audio: {
     masterVolume: 0.9,
+    musicVolume: 0.5,
+    /** Volumen de la música mientras un jefe avisa de su ataque especial. */
+    duckRatio: 0.3,
   },
   camera: {
     alpha: -Math.PI / 2,

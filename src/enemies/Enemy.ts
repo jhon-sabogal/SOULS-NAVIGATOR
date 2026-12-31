@@ -11,10 +11,11 @@ import { AttackRunner } from "@/combat/AttackRunner";
 import { BurnStatus } from "@/combat/BurnStatus";
 import { FighterAnimator } from "@/combat/FighterAnimator";
 import { HealthSystem } from "@/combat/HealthSystem";
+import type { Opponent } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
-import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
+import type { CollisionWorld } from "@/world/CollisionWorld";
 import { EnemyAI, type EnemyState } from "./EnemyAI";
 import type { EnemyBehavior, EnemyDefinition, EnemyType } from "./EnemyCatalog";
 import { createEnemyModel, type EnemyModel } from "./EnemyModels";
@@ -32,7 +33,7 @@ const HIT_GLOW = new Color3(0.8, 0.8, 0.8);
  * El color avisa de su estado: dorado = admite parry, rojo = no lo admite, azul = vulnerable,
  * violeta = aturdido.
  */
-export class Enemy implements CharacterBody {
+export class Enemy implements Opponent {
   public readonly health: HealthSystem;
   public readonly attack = new AttackRunner();
   public readonly burn = new BurnStatus();
@@ -42,6 +43,10 @@ export class Enemy implements CharacterBody {
   public readonly body: Mesh;
   /** Posición de los pies. */
   public readonly position: Vector3;
+  public readonly previousPosition: Vector3;
+  public readonly isBoss = false;
+  public readonly isMassive = false;
+  public readonly isProtected = false;
   private readonly home: Vector3;
   private readonly homeFacing: number;
   private readonly isAmbusher: boolean;
@@ -80,6 +85,7 @@ export class Enemy implements CharacterBody {
     this.health = new HealthSystem(definition.maxHealth);
     this.home = spawnPoint.clone();
     this.position = spawnPoint.clone();
+    this.previousPosition = spawnPoint.clone();
     // Cada uno mira hacia un lado distinto, siempre el mismo.
     this.homeFacing = (spawnPoint.x * 1.7 + spawnPoint.z * 2.3) % (Math.PI * 2);
     this.ai = new EnemyAI(definition, behavior);
@@ -104,6 +110,14 @@ export class Enemy implements CharacterBody {
     });
     for (const mesh of this.visual.meshes) shadowGenerator.addShadowCaster(mesh, false);
     this.placeAtHome();
+  }
+
+  public get name(): string {
+    return this.definition.name;
+  }
+
+  public get experience(): number {
+    return this.definition.experience;
   }
 
   public get facing(): number {
@@ -164,6 +178,7 @@ export class Enemy implements CharacterBody {
    */
   public update(dt: number, playerPosition: Vector3 | null, canStartAttack = true): void {
     if (dt <= 0) return;
+    this.previousPosition.copyFrom(this.position);
     if (this.health.isDead) {
       this.updateDeath(dt);
       return;
@@ -357,6 +372,7 @@ export class Enemy implements CharacterBody {
 
   private placeAtHome(): void {
     this.position.copyFrom(this.home);
+    this.previousPosition.copyFrom(this.home);
     this.body.rotation.set(0, this.homeFacing, 0);
     this.model.rotation.x = 0;
     this.model.position.y = this.visual.hover;

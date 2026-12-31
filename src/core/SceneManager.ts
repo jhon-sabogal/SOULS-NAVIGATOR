@@ -17,6 +17,14 @@ import {
 import { Island } from "@/world/Island";
 import { fbm, smoothstep } from "@/world/island/Noise";
 import { GameConfig } from "./GameConfig";
+import { damp } from "./MathUtils";
+
+/** Colores del ambiente en los combates contra jefes. */
+const GLOOM = {
+  ambient: new Color3(0.66, 0.62, 0.95),
+  sun: new Color3(1, 0.74, 0.6),
+  fog: new Color3(0.38, 0.38, 0.52),
+};
 
 const toColor = ({ r, g, b }: { r: number; g: number; b: number }): Color3 => new Color3(r, g, b);
 
@@ -28,6 +36,9 @@ export class SceneManager {
   public readonly shadowGenerator: ShadowGenerator;
   public readonly island: Island;
   private readonly sun: DirectionalLight;
+  private hemi!: HemisphericLight;
+  private sky!: RawTexture;
+  private gloom = 0;
   private readonly staticCasters: ReadonlySet<AbstractMesh>;
   private readonly shadowCenter = new Vector3(Infinity, 0, 0);
 
@@ -61,7 +72,8 @@ export class SceneManager {
     skyDome.infiniteDistance = true;
 
     const skyMaterial = new StandardMaterial("skyDomeMat", this.scene);
-    skyMaterial.emissiveTexture = this.createSkyTexture();
+    this.sky = this.createSkyTexture();
+    skyMaterial.emissiveTexture = this.sky;
     skyMaterial.diffuseColor = Color3.Black();
     skyMaterial.specularColor = Color3.Black();
     skyMaterial.disableLighting = true;
@@ -116,6 +128,7 @@ export class SceneManager {
     hemiLight.diffuse = toColor(cfg.hemiDiffuse);
     hemiLight.specular = Color3.Black();
     hemiLight.groundColor = toColor(cfg.hemiGround);
+    this.hemi = hemiLight;
 
     const { sunDirection } = cfg;
     const sun = new DirectionalLight(
@@ -163,6 +176,25 @@ export class SceneManager {
       return Vector3.Distance(centerWorld, focus) - radiusWorld < cfg.shadowAreaSize * 0.7;
     });
     map.renderList = [...characters, ...nearby];
+  }
+
+  /**
+   * Oscurece el ambiente durante un combate contra un jefe, para que destaquen su silueta y los
+   * avisos luminosos. `target` va de 0 (día normal) a 1.
+   */
+  public updateGloom(dt: number, target: number): void {
+    const previous = this.gloom;
+    this.gloom += (target - this.gloom) * damp(1.4, dt);
+    if (Math.abs(this.gloom - target) < 0.002) this.gloom = target;
+    if (this.gloom === previous) return;
+    const { hemiIntensity, sunIntensity, hemiDiffuse, sunDiffuse } = GameConfig.lighting;
+    const { gloom } = this;
+    this.hemi.intensity = hemiIntensity * (1 - 0.36 * gloom);
+    this.sun.intensity = sunIntensity * (1 - 0.18 * gloom);
+    Color3.LerpToRef(toColor(hemiDiffuse), GLOOM.ambient, gloom, this.hemi.diffuse);
+    Color3.LerpToRef(toColor(sunDiffuse), GLOOM.sun, gloom, this.sun.diffuse);
+    Color3.LerpToRef(toColor(GameConfig.scene.skyHorizonColor), GLOOM.fog, gloom, this.scene.fogColor);
+    this.sky.level = 1 - 0.55 * gloom;
   }
 
   public render(): void {

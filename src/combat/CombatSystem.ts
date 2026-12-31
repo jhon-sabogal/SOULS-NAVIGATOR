@@ -1,6 +1,5 @@
 import { Vector3 } from "@babylonjs/core";
 import { GameConfig } from "@/core/GameConfig";
-import type { Enemy } from "@/enemies/Enemy";
 import type { EnemyOrbs } from "@/enemies/EnemyOrbs";
 import type { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { SpellCaster } from "@/magic/SpellCaster";
@@ -10,11 +9,12 @@ import type { AttackDefinition } from "./AttackTypes";
 import type { CombatEvent, CombatEventType } from "./CombatEvents";
 import { DamageSystem } from "./DamageSystem";
 import { isTargetInAttackArea } from "./HitDetection";
+import type { Opponent } from "./Opponent";
 
 const isMelee = (attack: AttackDefinition): boolean => 
   !attack.spell && !attack.usesPotion && !attack.orbSpeed;
 
-/** Resuelve los golpes entre el jugador y los enemigos y avisa de lo ocurrido mediante eventos. */
+/** Resuelve los golpes entre el jugador y sus rivales y avisa de lo ocurrido mediante eventos. */
 export class CombatSystem {
   private readonly damage = new DamageSystem();
   private readonly spellCaster: SpellCaster;
@@ -22,7 +22,7 @@ export class CombatSystem {
 
   constructor(
     private readonly player: Player,
-    private readonly enemies: readonly Enemy[],
+    private readonly enemies: readonly Opponent[],
     private readonly projectiles: ProjectileSystem,
     private readonly orbs: EnemyOrbs,
     private readonly onEvent: (event: CombatEvent) => void,
@@ -46,7 +46,7 @@ export class CombatSystem {
     this.spellCaster.update(dt);
     for (const enemy of this.enemies) {
       if (enemy.health.isDead) continue;
-      this.announceAttack(enemy.attack, enemy.position);
+      this.announceAttack(enemy.attack, enemy.position, enemy);
       this.applyBurn(enemy, dt);
       this.resolvePlayerAttack(enemy);
       this.launchOrb(enemy);
@@ -61,7 +61,7 @@ export class CombatSystem {
     this.orbs.clear();
   }
 
-  private launchOrb(enemy: Enemy): void {
+  private launchOrb(enemy: Opponent): void {
     const { current, newHits } = enemy.attack;
     if (!current?.orbSpeed || newHits === 0) return;
     const position = this.orbs.launch(enemy, current, this.player.position);
@@ -95,10 +95,10 @@ export class CombatSystem {
     this.onEvent({ type, position, isHeavy: false, ...extra });
   }
 
-  private announceAttack(runner: AttackRunner, position: Vector3): void {
+  private announceAttack(runner: AttackRunner, position: Vector3, enemy?: Opponent): void {
     const attack = runner.current;
     if (!attack) return;
-    const event = { position: position.clone(), isHeavy: attack.kind !== "light" };
+    const event = { position: position.clone(), isHeavy: attack.kind !== "light", enemy };
     if (runner.justStarted && !attack.isParryable) {
       this.onEvent({ ...event, type: "unparryableWarning" });
     }
@@ -124,12 +124,12 @@ export class CombatSystem {
     this.emitAtPlayer("potionDrunk");
   }
 
-  private applyBurn(enemy: Enemy, dt: number): void {
+  private applyBurn(enemy: Opponent, dt: number): void {
     const amount = enemy.burn.update(dt);
-    if (amount <= 0) return;
+    if (amount <= 0 || enemy.isProtected) return;
     const position = enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
     this.dealDamage(enemy, amount, 1, true);
-    this.onEvent({ type: "burnTick", position, isHeavy: false, spell: "fire" });
+    this.onEvent({ type: "burnTick", position, isHeavy: false, spell: "fire", enemy });
     if (enemy.health.isDead) {
       this.onEvent({ type: "enemyDied", position, isHeavy: false, enemy });
     }
@@ -143,7 +143,7 @@ export class CombatSystem {
     return target.add(direction).addInPlaceFromFloats(0, GameConfig.combat.impactHeight, 0);
   }
 
-  private resolvePlayerAttack(enemy: Enemy): void {
+  private resolvePlayerAttack(enemy: Opponent): void {
     const { player } = this;
     const { attack } = player.combat;
     if (player.stats.health.isDead || enemy.health.isDead) return;
@@ -170,7 +170,7 @@ export class CombatSystem {
 
   /** Un golpe o hechizo del jugador alcanza a un enemigo. */
   private readonly resolvePlayerHit = (
-    enemy: Enemy,
+    enemy: Opponent,
     attack: AttackDefinition,
     position: Vector3,
   ): void => {
@@ -179,7 +179,12 @@ export class CombatSystem {
       position,
       isHeavy: attack.kind !== "light" && !attack.hitCount,
       spell: attack.spell,
+      enemy,
     };
+    if (enemy.isProtected) {
+      this.onEvent({ ...event, type: "enemyProtected" });
+      return;
+    }
     this.dealDamage(
       enemy,
       attack.damage,
@@ -189,11 +194,11 @@ export class CombatSystem {
     );
     if (attack.stunSeconds && !enemy.health.isDead) enemy.stun(attack.stunSeconds);
     this.onEvent({ ...event, type: isCritical ? "enemyCriticalHit" : "enemyHit" });
-    if (enemy.health.isDead) this.onEvent({ ...event, type: "enemyDied", enemy });
+    if (enemy.health.isDead) this.onEvent({ ...event, type: "enemyDied" });
   };
 
   private dealDamage(
-    enemy: Enemy,
+    enemy: Opponent,
     amount: number,
     multiplier: number,
     chargesUltimate: boolean,
@@ -208,11 +213,14 @@ export class CombatSystem {
     }
   }
 
-  private resolveEnemyAttack(enemy: Enemy): void {
+  private resolveEnemyAttack(enemy: Opponent): void {
     const { player } = this;
-    const attack = enemy.attack.current;
-    if (player.stats.health.isDead || !attack || enemy.attack.phase !== "active") return;
-    if (!isMelee(attack)) return;
+    const { current: attack, phase, activeSpan } = enemy.attack;
+    if (player.stats.health.isDead || !attack || !isMelee(attack)) return;
+    // Las ondas también cuentan en el fotograma en que terminan, para llegar hasta el borde.
+    const isStriking =
+      phase === "active" || (attack.area?.shape === "wave" && activeSpan[1] > activeSpan[0]);
+    if (!isStriking) return;
     // No se registra como impacto: si la invulnerabilidad acaba antes que el golpe, aún alcanza.
     if (player.combat.isInvulnerable) return;
     if (
@@ -222,6 +230,7 @@ export class CombatSystem {
         enemy.facing,
         player.position,
         GameConfig.player.radius,
+        { from: enemy.previousPosition, activeSpan },
       ) ||
       !enemy.attack.registerHit(player)
     ) {
@@ -236,12 +245,12 @@ export class CombatSystem {
   }
 
   /** Un golpe u orbe alcanza al jugador, que quizá lo desvíe. */
-  private resolveEnemyHit(enemy: Enemy, attack: AttackDefinition, position: Vector3): void {
+  private resolveEnemyHit(enemy: Opponent, attack: AttackDefinition, position: Vector3): void {
     const { player } = this;
     const { parry, weapons, ultimate } = player.combat;
     const triedParry = parry.isBusy;
     const result = parry.resolve(attack.isParryable);
-    const event = { position, isHeavy: attack.kind !== "light" };
+    const event = { position, isHeavy: attack.kind !== "light", enemy };
     const hit = { amount: attack.damage, isParryable: attack.isParryable, sourceId: enemy.id };
 
     if (result === "success") {

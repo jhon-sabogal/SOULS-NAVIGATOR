@@ -31,11 +31,13 @@ export interface DroppedExperience {
 
 export interface SaveData {
   /** Aumentar si cambia el formato, para poder convertir partidas antiguas. */
-  version: 2;
+  version: 3;
   experience: number;
   attributes: AttributePoints;
   droppedExperience: DroppedExperience | null;
   /** Último punto de descanso usado; null si aún no se ha descansado. */
   checkpointId: string | null;
+  /** Jefes vencidos; cada uno concede una poción más. */
+  defeatedBosses: string[];
   updatedAt: number;
 }

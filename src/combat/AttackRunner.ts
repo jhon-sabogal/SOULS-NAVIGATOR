@@ -1,5 +1,7 @@
 import type { AttackDefinition, AttackPhase } from "./AttackTypes";
 
+const NO_SPAN: readonly [number, number] = [0, 0];
+
 /**
  * Ejecuta un ataque a través de sus fases (preparación, activo, recuperación).
  * Lo comparten el jugador y los enemigos.
@@ -11,6 +13,7 @@ export class AttackRunner {
   /** Golpe en curso dentro de la fase activa; -1 antes del primero. */
   private hitIndex = -1;
   private startedHits = 0;
+  private span: readonly [number, number] = NO_SPAN;
   private readonly hitTargets = new Set<object>();
 
   public get current(): AttackDefinition | null {
@@ -33,6 +36,11 @@ export class AttackRunner {
   /** Golpes que empiezan en este fotograma (más de uno si van muy seguidos o hay pocos FPS). */
   public get newHits(): number {
     return this.startedHits;
+  }
+
+  /** Tramo de la fase activa (de 0 a 1) recorrido en este fotograma; vacío si no la ha tocado. */
+  public get activeSpan(): readonly [number, number] {
+    return this.span;
   }
 
   /** Avance de la fase actual, de 0 a 1. */
@@ -60,8 +68,10 @@ export class AttackRunner {
   public update(dt: number): void {
     this.started = false;
     this.startedHits = 0;
+    this.span = NO_SPAN;
     const attack = this.definition;
     if (!attack) return;
+    const activeBefore = this.getActiveProgress(attack);
     const wasWindingUp = this.phase === "windup";
     const activeEnd = attack.windupSeconds + attack.activeSeconds;
     this.elapsed += dt;
@@ -70,10 +80,13 @@ export class AttackRunner {
       this.elapsed = activeEnd - attack.activeSeconds * 0.01;
     }
     this.updateHits(attack);
+    const span = [activeBefore, this.getActiveProgress(attack)] as const;
+    this.span = span;
     if (this.elapsed >= activeEnd + attack.recoverySeconds) {
       const { startedHits } = this;
       this.cancel();
       this.startedHits = startedHits;
+      this.span = span;
     }
   }
 
@@ -90,7 +103,12 @@ export class AttackRunner {
     this.started = false;
     this.hitIndex = -1;
     this.startedHits = 0;
+    this.span = NO_SPAN;
     this.hitTargets.clear();
+  }
+
+  private getActiveProgress({ windupSeconds, activeSeconds }: AttackDefinition): number {
+    return Math.min(1, Math.max(0, (this.elapsed - windupSeconds) / activeSeconds));
   }
 
   private updateHits(attack: AttackDefinition): void {

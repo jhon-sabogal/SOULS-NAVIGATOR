@@ -2,20 +2,20 @@ import { Vector3 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { CombatEvent } from "@/combat/CombatEvents";
 import { isTargetInAttackArea } from "@/combat/HitDetection";
+import { getAimPoint, type Opponent } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
-import type { Enemy } from "@/enemies/Enemy";
 import type { Player } from "@/player/Player";
 import type { SpellType } from "@/types";
 import type { ProjectileImpact, ProjectileKind, ProjectileSystem } from "./ProjectileSystem";
 
 /** Aplica el daño de un golpe del jugador a un enemigo. */
-export type DamageEnemy = (enemy: Enemy, attack: AttackDefinition, position: Vector3) => void;
+export type DamageEnemy = (enemy: Opponent, attack: AttackDefinition, position: Vector3) => void;
 
 /** Convierte los lanzamientos del jugador en proyectiles, rayos y curación. */
 export class SpellCaster {
   constructor(
     private readonly player: Player,
-    private readonly enemies: readonly Enemy[],
+    private readonly enemies: readonly Opponent[],
     private readonly projectiles: ProjectileSystem,
     private readonly damageEnemy: DamageEnemy,
     private readonly onEvent: (event: CombatEvent) => void,
@@ -66,7 +66,7 @@ export class SpellCaster {
   ): void {
     const target = this.findTarget(attack);
     const direction = target
-      ? target.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0)).subtract(origin)
+      ? getAimPoint(target).subtract(origin)
       : this.getForward();
     direction.normalize();
     if (fanAngle !== 0) {
@@ -84,7 +84,7 @@ export class SpellCaster {
       const reach = GameConfig.magic.explosionRadius + enemy.radius;
       if (enemy.health.isDead || Math.hypot(x - position.x, z - position.z) > reach) continue;
       this.damageEnemy(enemy, attack, position);
-      if (!enemy.health.isDead) enemy.burn.apply();
+      if (!enemy.health.isDead && !enemy.isProtected) enemy.burn.apply();
     }
   }
 
@@ -97,17 +97,17 @@ export class SpellCaster {
       return;
     }
     for (const enemy of targets) {
-      const target = enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
+      const target = getAimPoint(enemy);
       this.onEvent({ ...event, spell: "electricity", target });
       this.damageEnemy(enemy, attack, target);
     }
   }
 
   /** Enemigo más centrado dentro del cono del hechizo, o null si no hay ninguno. */
-  private findTarget(attack: AttackDefinition): Enemy | null {
+  private findTarget(attack: AttackDefinition): Opponent | null {
     const origin = this.getCastOrigin();
     const forward = this.getForward();
-    let best: Enemy | null = null;
+    let best: Opponent | null = null;
     let bestAlignment = -1;
     for (const enemy of this.enemies) {
       if (!this.isReachable(enemy, attack, origin)) continue;
@@ -121,10 +121,9 @@ export class SpellCaster {
     return best;
   }
 
-  private isReachable(enemy: Enemy, attack: AttackDefinition, origin: Vector3): boolean {
+  private isReachable(enemy: Opponent, attack: AttackDefinition, origin: Vector3): boolean {
     const { player } = this;
     if (enemy.health.isDead) return false;
-    const chest = enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
     return (
       isTargetInAttackArea(
         attack,
@@ -132,7 +131,7 @@ export class SpellCaster {
         player.facing,
         enemy.position,
         enemy.radius,
-      ) && !this.projectiles.isBlocked(origin, chest)
+      ) && !this.projectiles.isBlocked(origin, getAimPoint(enemy))
     );
   }
 

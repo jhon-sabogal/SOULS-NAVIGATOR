@@ -22,6 +22,8 @@ export interface Zone {
   height: number;
   /** Metros en los que el terreno pasa de la explanada al relieve natural. */
   falloff: number;
+  /** Metros sin árboles ni rocas alrededor de la explanada; 1 si se omite. */
+  clearing?: number;
 }
 
 export interface PathNode {
@@ -54,7 +56,7 @@ export const ZONES: readonly Zone[] = [
   { id: "plains", name: "Llanura de los Vientos", x: 8, z: -92, radius: 17, height: 7, falloff: 34 },
   { id: "farm", name: "Círculo de los Ecos", x: -92, z: -98, radius: 27, height: 6, falloff: 20 },
   { id: "valley", name: "Valle de las Raíces", x: -104, z: 2, radius: 17, height: 6, falloff: 26 },
-  { id: "swiftArena", name: "Claro de la Garra", x: -128, z: 80, radius: 23, height: 12, falloff: 14 },
+  { id: "swiftArena", name: "Claustro Quebrado", x: -128, z: 80, radius: 23, height: 12, falloff: 14, clearing: 9 },
   { id: "ruins", name: "Templo Olvidado", x: 114, z: -14, radius: 27, height: 15, falloff: 18 },
   { id: "colossusArena", name: "Trono del Coloso", x: 152, z: 66, radius: 32, height: 22, falloff: 10 },
   { id: "mountain", name: "Santuario del Pico", x: 46, z: 80, radius: 18, height: 42, falloff: 9 },
@@ -180,6 +182,7 @@ export const CHECKPOINT_SITES: readonly CheckpointSite[] = [
   { id: "plains", name: "Llanura de los Vientos", x: 20, z: -98 },
   { id: "farm", name: "Círculo de los Ecos", x: -62, z: -88 },
   { id: "valley", name: "Valle de las Raíces", x: -98, z: 10 },
+  { id: "swift", name: "Antesala del Claustro", x: -112, z: 48 },
   { id: "ruins", name: "Templo Olvidado", x: 94, z: -8 },
   { id: "colossus", name: "Mirador del Coloso", x: 131, z: 33 },
   { id: "mountain", name: "Santuario del Pico", x: 36, z: 84 },

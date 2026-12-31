@@ -15,6 +15,8 @@ export interface CharacterBody {
   readonly height: number;
   /** Si es false, los demás lo atraviesan (muerto o desactivado). */
   readonly isSolid: boolean;
+  /** Atraviesa a los demás, por ejemplo en una estocada larga; false si se omite. */
+  readonly ignoresBodies?: boolean;
 }
 
 /** Cilindro vertical: troncos, columnas y rocas. */
@@ -205,6 +207,7 @@ export class CollisionWorld {
       if (solid.kind === "cylinder") pushFromCircle(position, radius, solid.x, solid.z, solid.radius);
       else pushFromBox(position, radius, solid);
     }
+    if (body.ignoresBodies) return;
     for (const other of this.bodies) {
       if (other === body || !other.isSolid) continue;
       if (Math.abs(other.position.y - position.y) > Math.max(height, other.height)) continue;
@@ -230,7 +233,6 @@ export class CollisionWorld {
       }
     }
   }
-
 
   private getCell(x: number, z: number): readonly Solid[] {
     return this.cells.get(toCellKey(Math.floor(x / CELL_SIZE), Math.floor(z / CELL_SIZE))) ?? [];

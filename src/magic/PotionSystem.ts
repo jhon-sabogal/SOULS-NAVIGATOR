@@ -19,8 +19,19 @@ export const DRINK_POTION: AttackDefinition = {
 
 /** Pociones de curación; se rellenan al descansar o al morir. */
 export class PotionSystem {
-  public readonly max = GameConfig.potions.max;
+  private capacity: number = GameConfig.potions.max;
   private count: number = GameConfig.potions.max;
+
+  public get max(): number {
+    return this.capacity;
+  }
+
+  /** Pociones de más ganadas a los jefes; las nuevas llegan ya llenas. */
+  public setBonus(bonus: number): void {
+    const capacity = GameConfig.potions.max + bonus;
+    this.count = Math.max(0, this.count + capacity - this.capacity);
+    this.capacity = capacity;
+  }
 
   public get remaining(): number {
     return this.count;

@@ -50,18 +50,25 @@ export class SaveManager {
 
 /** Un guardado dañado no debe impedir jugar: se corrige lo posible y, si no, se descarta. */
 function parseSave(value: unknown): SaveData | null {
-  if (!isRecord(value) || (value.version !== 1 && value.version !== 2)) return null;
+  if (!isRecord(value) || ![1, 2, 3].includes(value.version as number)) return null;
   const dropped = parseDropped(value.droppedExperience);
   // Las partidas de la versión 1 son de la arena de pruebas: lo que quedó allí se devuelve.
   const isFromArena = value.version === 1;
   return {
-    version: 2,
+    version: 3,
     experience: toCount(value.experience) + (isFromArena ? (dropped?.amount ?? 0) : 0),
     attributes: parseAttributes(value.attributes),
     droppedExperience: isFromArena ? null : dropped,
     checkpointId: typeof value.checkpointId === "string" ? value.checkpointId : null,
+    // Hasta la versión 2 no había jefes.
+    defeatedBosses: parseNames(value.defeatedBosses),
     updatedAt: toCount(value.updatedAt),
   };
+}
+
+function parseNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((name): name is string => typeof name === "string"))];
 }
 
 function parseAttributes(value: unknown): AttributePoints {

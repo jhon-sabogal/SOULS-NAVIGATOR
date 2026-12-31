@@ -8,6 +8,7 @@ export class LockOnSystem {
   private lockedTarget: AbstractMesh | null = null;
   private readonly marker: Mesh;
   private readonly markerMaterial: StandardMaterial;
+  private isBossFight = false;
 
   constructor(scene: Scene) {
     this.marker = MeshBuilder.CreateDisc("lockOnMarker", { radius: 0.09, tessellation: 24 }, scene);
@@ -31,13 +32,18 @@ export class LockOnSystem {
     await this.markerMaterial.forceCompilationAsync(this.marker);
   }
 
+  /** Los jefes se fijan desde más lejos y no se sueltan por la distancia de su arena. */
+  public setBossRange(isBossFight: boolean): void {
+    this.isBossFight = isBossFight;
+  }
+
   public toggleLock(origin: Vector3, candidates: readonly AbstractMesh[]): void {
     if (this.lockedTarget) {
       this.clear();
       return;
     }
 
-    let closestDistance: number = GameConfig.camera.lockOnRange;
+    let closestDistance: number = (this.isBossFight ? GameConfig.boss : GameConfig.camera).lockOnRange;
     for (const candidate of candidates) {
       const distance = Vector3.Distance(origin, candidate.getAbsolutePosition());
       if (distance < closestDistance) {
@@ -55,13 +61,15 @@ export class LockOnSystem {
     if (
       isGone ||
       Vector3.Distance(origin, this.lockedTarget.getAbsolutePosition()) >
-        GameConfig.camera.lockOnBreakRange
+        (this.isBossFight ? GameConfig.boss : GameConfig.camera).lockOnBreakRange
     ) {
       this.clear();
       return;
     }
 
     this.marker.position.copyFrom(this.lockedTarget.getAbsolutePosition());
+    // De lejos crece un poco para que no se pierda de vista.
+    this.marker.scaling.setAll(Math.max(1, Vector3.Distance(origin, this.marker.position) / 8));
     this.marker.setEnabled(true);
   }
 

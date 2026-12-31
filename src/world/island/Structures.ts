@@ -3,10 +3,14 @@ import type { CollisionWorld } from "../CollisionWorld";
 import type { HeightMap } from "./HeightMap";
 import { SEA_STACKS, type SectorId, ZONES } from "./IslandLayout";
 import { createRock, mergePainted, paint } from "./MeshPainter";
+import { createPaving, type PavingRing } from "./Paving";
 import { DARK_STONE, MOSS, STONE, StructureBuilder, WOOD } from "./StructureBuilder";
 
 const SEA_ROCK = new Color3(0.6, 0.52, 0.55);
 const ANCIENT_BARK = new Color3(0.44, 0.32, 0.36);
+
+/** Altura de las losas de las arenas sobre el terreno. */
+const PAVING_HEIGHT = 0.12;
 
 /** Ruinas, formaciones gigantes, puentes y las arenas de los jefes. */
 export class Structures {
@@ -162,38 +166,113 @@ export class Structures {
     this.finish(builder, "valleyRoots");
   }
 
-  /** Claro circular con garras de piedra: espacio abierto para un jefe rápido. */
+  /** Suelo de losas de una arena, liso y firme para combatir. */
+  private pave(builder: StructureBuilder, rings: readonly PavingRing[], slabSize: number): void {
+    const { radius } = rings[rings.length - 1];
+    const center = builder.toWorld(0, 0);
+    const y = this.heights.getHeight(center.x, center.z);
+    // Bajo las losas hay piedra oscura, que asoma por las juntas y donde faltan.
+    const base = MeshBuilder.CreateCylinder("pavingBase", { diameter: radius * 2 + 0.6, height: 1, tessellation: 48 }, this.scene);
+    base.position.set(center.x, y + PAVING_HEIGHT - 0.56, center.z);
+    const slabs = createPaving(this.scene, rings, slabSize, Math.round(Math.abs(center.x) + 5));
+    slabs.position.set(center.x, y + PAVING_HEIGHT, center.z);
+    builder.add(paint(base, DARK_STONE.scale(0.62), 0)).add(slabs).blocker(0, 0, radius, PAVING_HEIGHT);
+  }
+
+  /** Claustro en ruinas: centro despejado, columnas rotas alrededor y restos de una fachada al norte. */
   private buildSwiftArena(): void {
-    const { x, z, radius } = this.getZone("swiftArena");
-    const builder = this.start(x, z);
+    const { x, z, height } = this.getZone("swiftArena");
+    const builder = this.start(x, z, 0, height);
+    const pale = new Color3(0.72, 0.69, 0.7);
+    const inlay = new Color3(0.55, 0.42, 0.62);
+    this.pave(
+      builder,
+      [
+        { radius: 1.6, color: inlay },
+        { radius: 4.2, color: pale },
+        { radius: 7, color: pale.scale(0.94) },
+        { radius: 7.7, color: inlay },
+        { radius: 10.6, color: pale, missing: 0.03 },
+        { radius: 13.6, color: pale.scale(0.93), missing: 0.05 },
+        { radius: 16.6, color: pale, missing: 0.07 },
+        { radius: 17.3, color: inlay, missing: 0.1 },
+        { radius: 20, color: pale.scale(0.9), missing: 0.12 },
+        { radius: 22.6, color: pale.scale(0.86), missing: 0.2 },
+      ],
+      2.7,
+    );
     const runes: Vector3[] = [];
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      // Entrada por el sur, donde termina el camino del valle.
-      if (Math.sin(angle) < -0.86) continue;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const reach = radius + 0.5;
-      const ground = builder.getGround(cos * reach, sin * reach);
-      const height = 6 + (i % 4) * 1.3;
-      builder
-        .limb(
-          [
-            [cos * reach, ground - 1, sin * reach, 1.15],
-            [cos * (reach + 1.4), ground + height * 0.5, sin * (reach + 1.4), 0.8],
-            [cos * (reach - 1.4), ground + height, sin * (reach - 1.4), 0.08],
-          ],
-          DARK_STONE,
-          6,
-        )
-        .blocker(cos * reach, sin * reach, 1.2, height * 0.6);
-      if (i % 2 === 0) {
-        const world = builder.toWorld(cos * (reach - 1.5), sin * (reach - 1.5));
-        runes.push(new Vector3(world.x, this.heights.getHeight(world.x, world.z) + 0.5, world.z));
+    // Fracción que sigue en pie de cada columna; 0 es la entrada, por el sur.
+    const standing = [1, 1, 0.55, 1, 1, 1, 0.35, 1, 1, 0.7, 0.28, 0, 0, 0.45, 1, 1];
+    const reach = 21.4;
+    const columnHeight = 8;
+    standing.forEach((intact, i) => {
+      if (intact === 0) return;
+      const angle = ((i + 0.5) / standing.length) * Math.PI * 2;
+      builder.column(Math.cos(angle) * reach, 0, Math.sin(angle) * reach, 0.62, columnHeight, intact);
+      const next = (i + 1) % standing.length;
+      if (intact === 1 && standing[next] === 1) {
+        const middle = ((i + 1) / standing.length) * Math.PI * 2;
+        const span = 2 * reach * Math.sin(Math.PI / standing.length) + 1.2;
+        const inner = reach * Math.cos(Math.PI / standing.length);
+        builder.block(Math.cos(middle) * inner, columnHeight + 0.5, Math.sin(middle) * inner, span, 1, 1.3, {
+          yaw: Math.PI / 2 - middle,
+          solid: false,
+        });
       }
+      if (i % 3 === 0) {
+        const world = builder.toWorld(Math.cos(angle) * (reach + 1.4), Math.sin(angle) * (reach + 1.4));
+        runes.push(new Vector3(world.x, height + 1, world.z));
+      }
+    });
+    // Portada del sur, por donde llega el camino.
+    for (const side of [-1, 1]) {
+      builder.block(side * 4.6, -0.6, -22.4, 1.9, side < 0 ? 9.6 : 6.4, 1.9, { color: DARK_STONE });
     }
+    builder
+      .block(-3, 9, -22.4, 5.4, 1.2, 1.7, { solid: false, tilt: 0.05 })
+      .block(8.6, -0.3, -25, 4.6, 1.2, 1.5, { yaw: 0.6, tilt: 0.12 });
+    this.buildFacade(builder);
+    // Restos caídos, siempre fuera del círculo de combate.
+    builder
+      .block(-24.6, builder.getGround(-24.6, 6) - 0.3, 6, 1.6, 1.5, 6.4, { yaw: 0.35, tilt: 0.07 })
+      .block(25, builder.getGround(25, -5) - 0.3, -5, 1.5, 1.5, 5.4, { yaw: -0.5, color: DARK_STONE })
+      .rock(23.8, 9.5, new Vector3(1.6, 1.2, 1.5), { color: MOSS })
+      .rock(-24.4, -6, new Vector3(1.8, 1.4, 1.4), { color: MOSS });
     this.finish(builder, "swiftArena");
-    this.addRunes("swiftRunes", runes, new Color3(1, 0.35, 0.75), 0.28);
+    this.addRunes("swiftRunes", runes, new Color3(0.8, 0.36, 1), 0.3);
+  }
+
+  /** Lo que queda de un templo inmenso: dos torres, un arco apuntado y medio rosetón contra el cielo. */
+  private buildFacade(builder: StructureBuilder): void {
+    const z = 28;
+    const ground = Math.min(builder.getGround(-9, z), builder.getGround(9, z)) - 1.5;
+    const top = 15;
+    builder
+      .block(-9.4, ground, z, 6.2, top - ground + 4, 4.4)
+      .block(9.4, ground, z, 6.2, top - ground - 3, 4.4)
+      .block(-9.4, top + 4, z, 7, 1.1, 5.2, { color: DARK_STONE, solid: false })
+      .block(-11, top + 5.1, z, 2, 3.6, 2.2, { solid: false })
+      .block(-16.4, ground, z + 1, 8, 8.5 - ground, 2.4)
+      .block(17, ground, z + 1, 9, 4.6 - ground, 2.4)
+      .rock(9.4, z, new Vector3(3.2, 1.4, 2.4), { color: MOSS, solid: false, y: top - 3.4 })
+      .rock(-17, z + 1, new Vector3(3.4, 1.1, 1.6), { color: MOSS, solid: false, y: 8 });
+    // Arco apuntado y rosetón por encima.
+    builder.limb([[-6.3, 5.5, z, 0.75], [-4.4, 9, z, 0.7], [0, 12.4, z, 0.62]], STONE, 6);
+    builder.limb([[6.3, 5.5, z, 0.75], [4.4, 9, z, 0.7], [0, 12.4, z, 0.62]], STONE, 6);
+    const spokes = 12;
+    const radius = 3.7;
+    const centerY = 16.4;
+    const point = (i: number, r: number): [number, number, number, number] => {
+      const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
+      return [Math.cos(angle) * r, centerY + Math.sin(angle) * r, z, 0.42];
+    };
+    // Le falta el cuarto superior derecho.
+    for (let i = 0; i < spokes; i++) {
+      if (i >= 4 && i <= 6) continue;
+      builder.limb([point(i, radius), point(i + 1, radius)], STONE, 6);
+      if (i % 2 === 0) builder.limb([point(i, 0.7), point(i, radius)], DARK_STONE, 5);
+    }
   }
 
   /** Árbol gigantesco tras el claro: segunda referencia visual de la isla. */
@@ -274,33 +353,49 @@ export class Structures {
     this.finish(colonnade, "colonnade");
   }
 
-  /** Gran explanada sobre el acantilado, con pilares enormes y un trono vacío. */
+  /** Plaza monumental sobre el acantilado: el centro es llano y todo lo demás queda en el borde. */
   private buildColossusArena(): void {
     const { x, z, radius, height } = this.getZone("colossusArena");
     const builder = this.start(x, z, 0, height);
+    const warm = new Color3(0.7, 0.64, 0.58);
+    const seal = new Color3(0.52, 0.36, 0.3);
+    this.pave(
+      builder,
+      [
+        { radius: 3.2, color: seal },
+        { radius: 8, color: warm },
+        { radius: 12.6, color: warm.scale(0.93), missing: 0.02 },
+        { radius: 13.8, color: seal, missing: 0.05 },
+        { radius: 18.6, color: warm, missing: 0.04 },
+        { radius: 23.2, color: warm.scale(0.92), missing: 0.07 },
+        { radius: 24.4, color: seal, missing: 0.1 },
+        { radius: 28.4, color: warm.scale(0.88), missing: 0.14 },
+      ],
+      4.4,
+    );
+    // El trono mira a la entrada desde el borde del acantilado.
+    const throneYaw = Math.PI * 0.2;
+    const throneAngle = Math.PI / 2 - throneYaw;
     const runes: Vector3[] = [];
     for (let i = 0; i < 12; i++) {
       const angle = (i / 12) * Math.PI * 2;
       // Entrada por el suroeste.
-      if (Math.cos(angle - Math.PI * 1.36) > 0.9) continue;
+      if (Math.cos(angle - Math.PI * 1.36) > 0.9 || Math.cos(angle - throneAngle) > 0.93) continue;
       const px = Math.cos(angle) * (radius - 1.5);
       const pz = Math.sin(angle) * (radius - 1.5);
       builder.column(px, -0.5, pz, 1.9, 17, i % 4 === 1 ? 0.35 : i % 5 === 2 ? 0.62 : 1);
       if (i % 2 === 0) runes.push(new Vector3(x + px * 0.91, height + 1.2, z + pz * 0.91));
     }
-    // Baldosas hundidas que marcan el centro del combate.
-    for (let i = 0; i < 18; i++) {
-      const angle = (i / 18) * Math.PI * 2;
-      builder.block(Math.cos(angle) * 13, -0.55, Math.sin(angle) * 13, 3.4, 0.62, 2.2, {
-        yaw: -angle,
-        color: i % 3 ? STONE : DARK_STONE,
-      });
-    }
-    // El trono mira a la entrada desde el borde del acantilado.
-    const throneYaw = Math.PI * 0.2;
-    const throne = this.start(x + Math.sin(throneYaw) * 24, z + Math.cos(throneYaw) * 24, throneYaw + Math.PI, height);
+    const throneReach = 32;
+    const throne = this.start(
+      x + Math.sin(throneYaw) * throneReach,
+      z + Math.cos(throneYaw) * throneReach,
+      throneYaw + Math.PI,
+      height,
+    );
     throne
-      .block(0, -1, 0, 13, 2, 9, { color: DARK_STONE })
+      // Cimientos hondos: el borde del acantilado ya cae por detrás.
+      .block(0, -16, 0, 13, 17, 9, { color: DARK_STONE })
       .block(0, 1, -0.5, 8, 4, 6)
       .block(0, 1, -4, 9.5, 17, 2)
       .block(-5, 1, 0, 2, 6.6, 6.6, { color: DARK_STONE })

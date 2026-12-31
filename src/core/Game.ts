@@ -3,7 +3,9 @@ import { CameraController } from "@/camera/CameraController";
 import { LockOnSystem } from "@/camera/LockOnSystem";
 import type { CombatEvent } from "@/combat/CombatEvents";
 import { CombatSystem } from "@/combat/CombatSystem";
-import type { Enemy } from "@/enemies/Enemy";
+import type { Opponent } from "@/combat/Opponent";
+import type { Boss } from "@/enemies/bosses/Boss";
+import { BossSystem } from "@/enemies/bosses/BossSystem";
 import { EnemyOrbs } from "@/enemies/EnemyOrbs";
 import { EnemySystem } from "@/enemies/EnemySystem";
 import type { GameAction } from "@/input/GamepadInput";
@@ -14,6 +16,8 @@ import type { CombatAction } from "@/player/PlayerCombat";
 import { WEAPON_ORDER } from "@/player/PlayerWeapons";
 import { ProgressionSystem } from "@/progression/ProgressionSystem";
 import { AudioManager } from "@/systems/AudioManager";
+import { BossFeedback } from "@/systems/BossFeedback";
+import { BossMusic } from "@/systems/BossMusic";
 import { CombatFeedback } from "@/systems/CombatFeedback";
 import { SaveManager } from "@/systems/SaveManager";
 import { VFXManager } from "@/systems/VFXManager";
@@ -48,11 +52,15 @@ export class Game {
   private readonly cameraController: CameraController;
   private readonly lockOn: LockOnSystem;
   private readonly enemySystem: EnemySystem;
+  private readonly bossSystem: BossSystem;
+  /** Enemigos comunes y jefes. */
+  private readonly opponents: readonly Opponent[];
   private readonly orbs: EnemyOrbs;
   private readonly projectiles: ProjectileSystem;
   private readonly combat: CombatSystem;
   private readonly hud = new HUD();
   private readonly audio = new AudioManager();
+  private readonly music = new BossMusic(() => this.audio.graph);
   private readonly vfx: VFXManager;
   private readonly feedback: CombatFeedback;
   private readonly progression: ProgressionSystem;
@@ -92,7 +100,17 @@ export class Game {
       this.timeController,
       this.hud,
     );
-    const { enemies } = this.enemySystem;
+    const bossFeedback = new BossFeedback(
+      this.vfx,
+      this.audio,
+      this.music,
+      this.cameraController,
+      this.timeController,
+      () => this.player.position,
+    );
+    this.bossSystem = new BossSystem(scene, shadowGenerator, collision, bossFeedback.handle);
+    const enemies = [...this.enemySystem.enemies, ...this.bossSystem.bosses];
+    this.opponents = enemies;
     this.projectiles = new ProjectileSystem(scene, collision, enemies);
     this.orbs = new EnemyOrbs(scene, collision);
     this.combat = new CombatSystem(
@@ -155,6 +173,7 @@ export class Game {
       this.projectiles.prepare(),
       this.orbs.prepare(),
       this.experienceOrb.prepare(),
+      this.bossSystem.prepare(),
     ]);
     // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
     const timeout = new Promise((resolve) => {
@@ -167,6 +186,9 @@ export class Game {
     });
     await Promise.race([ready, timeout]);
     if (await loaded) this.hud.showMessage("Partida cargada", "#f0e9d8", 2);
+    const { defeatedBosses } = this.progression;
+    this.bossSystem.setConquered(defeatedBosses);
+    this.player.combat.potions.setBonus(defeatedBosses.size);
     this.placePlayerAtCheckpoint();
 
     this.engine.runRenderLoop(() => {
@@ -208,7 +230,7 @@ export class Game {
 
   /** `dt` respeta el hitstop; `rawDelta` es tiempo real, para que la cámara nunca se congele. */
   private update(dt: number, rawDelta: number): void {
-    const { input, player, enemySystem, cameraController, lockOn } = this;
+    const { input, player, enemySystem, bossSystem, cameraController, lockOn } = this;
     const { health } = player.stats;
 
     input.update(rawDelta);
@@ -222,8 +244,11 @@ export class Game {
       return;
     }
 
+    const boss = bossSystem.active;
+    lockOn.setBossRange(boss !== null);
+    cameraController.setFraming(boss && GameConfig.boss.framing[boss.definition.id]);
     if (input.wasActionPressed("lockOn")) {
-      const alive = enemySystem.enemies.filter(({ health: { isDead } }) => !isDead);
+      const alive = this.opponents.filter(({ health: { isDead } }) => !isDead);
       lockOn.toggleLock(
         player.position,
         alive.map(({ body }) => body).filter((body) => body.isEnabled()),
@@ -246,13 +271,18 @@ export class Game {
       faceTarget: lockTarget,
       aimDirection: cameraController.toWorldDirection({ x: 0, y: 1 }),
     });
-    enemySystem.update(dt, player.position, !health.isDead);
+    bossSystem.confine(player.position);
+    // Los enemigos comunes no interrumpen el duelo con un jefe.
+    enemySystem.update(dt, player.position, !health.isDead && !boss);
+    bossSystem.update(dt, player.position, !health.isDead, player.combat.attack.phase === "windup");
     this.combat.update(dt);
     this.updateRespawn(dt);
     this.updateWorld(dt);
 
     cameraController.follow(rawDelta, player.position);
     this.sceneManager.updateShadows(player.position);
+    this.sceneManager.updateGloom(rawDelta, boss ? GameConfig.boss.gloom : 0);
+    this.music.update();
     this.vfx.update(rawDelta);
     this.updateHUD(rawDelta);
 
@@ -262,12 +292,12 @@ export class Game {
   private updateHUD(rawDelta: number): void {
     const { player, progression } = this;
     const enemy = this.getLockedEnemy() ?? this.enemySystem.getNearestEngaged(player.position);
-    this.hud.update(rawDelta, player, progression, enemy);
+    this.hud.update(rawDelta, player, progression, enemy, this.bossSystem.active);
   }
 
-  private getLockedEnemy(): Enemy | null {
+  private getLockedEnemy(): Opponent | null {
     const target = this.lockOn.getTarget();
-    return this.enemySystem.enemies.find(({ body }) => body === target) ?? null;
+    return this.opponents.find(({ body }) => body === target) ?? null;
   }
 
   private announceSector(): void {
@@ -298,13 +328,19 @@ export class Game {
     const checkpoint = player.stats.health.isDead
       ? undefined
       : island.checkpoints.find((candidate) => candidate.isInReach(player.position));
-    hud.setPrompt(checkpoint ? "G / botón A: descansar" : null);
-    if (checkpoint && this.input.wasActionPressed("interact")) this.rest(checkpoint);
+    const challenge = player.stats.health.isDead
+      ? null
+      : this.bossSystem.getChallenge(player.position);
+    if (checkpoint) hud.setPrompt("G / botón A: descansar");
+    else hud.setPrompt(challenge && `G / botón A: volver a desafiar al ${challenge.name}`);
+    if (!this.input.wasActionPressed("interact")) return;
+    if (checkpoint) this.rest(checkpoint);
+    else challenge?.awaken();
   }
 
   private rest(checkpoint: Checkpoint): void {
-    const { player, enemySystem, hud } = this;
-    if (enemySystem.isAnyEngaged) {
+    const { player, enemySystem, bossSystem, hud } = this;
+    if (enemySystem.isAnyEngaged || bossSystem.active) {
       this.audio.play("refused");
       hud.showMessage("No puedes descansar en combate", "#cfc7b4");
       return;
@@ -313,6 +349,7 @@ export class Game {
     this.combat.reset();
     this.lockOn.clear();
     enemySystem.respawnAll();
+    bossSystem.resetAll();
     player.setSpawnPoint(checkpoint.spawnPoint);
     this.progression.checkpointId = checkpoint.id;
     this.progression.save();
@@ -351,14 +388,26 @@ export class Game {
     this.feedback.handle(event);
     if (event.type === "enemyDied" && event.enemy) {
       if (event.enemy === this.getLockedEnemy()) this.lockNextEnemy();
-      const { name, experience } = event.enemy.definition;
+      const { name, experience } = event.enemy;
       this.progression.gain(experience);
-      this.hud.showMessage(`${name} derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
+      const boss = this.bossSystem.bosses.find(({ id }) => id === event.enemy?.id);
+      if (boss) this.celebrateVictory(boss);
+      else this.hud.showMessage(`${name} derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
     } else if (event.type === "playerDied") {
       this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
+      this.music.stop(2);
       this.progression.loseExperience(this.player.position);
     }
   };
+
+  /** La primera victoria sobre cada jefe da, además, una poción más para siempre. */
+  private celebrateVictory({ id, name, experience }: Boss): void {
+    const { progression, player, hud } = this;
+    const isFirst = progression.recordVictory(id);
+    player.combat.potions.setBonus(progression.defeatedBosses.size);
+    const reward = isFirst ? " y una poción más" : "";
+    hud.showMessage(`${name} vencido · +${experience} de experiencia${reward}`, "#ffd98a", 6);
+  }
 
   /** Al caer el objetivo fijado, pasa al siguiente que esté combatiendo. */
   private lockNextEnemy(): void {
@@ -378,9 +427,11 @@ export class Game {
     this.combat.reset();
     this.lockOn.clear();
     this.enemySystem.respawnAll();
+    this.bossSystem.resetAll();
   }
 
   public dispose(): void {
+    this.music.stop(0);
     this.hud.dispose();
     this.restMenu.dispose();
     this.audio.dispose();

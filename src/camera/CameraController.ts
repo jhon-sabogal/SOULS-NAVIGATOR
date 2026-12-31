@@ -3,6 +3,12 @@ import { GameConfig } from "@/core/GameConfig";
 import { damp, lerpAngle } from "@/core/MathUtils";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 
+/** Encuadre especial de un jefe. */
+export interface CameraFraming {
+  extraDistance: number;
+  lockOnBeta: number;
+}
+
 export interface CameraInput {
   /** Giro en radianes: x = derecha, y = abajo. */
   look: { x: number; y: number };
@@ -21,6 +27,7 @@ export class CameraController {
   private shakeDuration = 0;
   private shakeElapsed = 0;
   private desiredDistance: number = GameConfig.camera.distance;
+  private framing: CameraFraming | null = null;
 
   constructor(
     scene: Scene,
@@ -44,6 +51,11 @@ export class CameraController {
     this.camera.maxZ = cfg.viewDistance;
     this.camera.lowerBetaLimit = cfg.minBeta;
     this.camera.upperBetaLimit = cfg.maxBeta;
+  }
+
+  /** Se aleja para que quepa un jefe entero; null vuelve al encuadre normal. */
+  public setFraming(framing: CameraFraming | null): void {
+    this.framing = framing;
   }
 
   /** Convierte la entrada (x derecha, y adelante) en una dirección del mundo relativa a la cámara. */
@@ -79,7 +91,7 @@ export class CameraController {
       if (dx * dx + dz * dz > 0.01) {
         this.camera.alpha = lerpAngle(this.camera.alpha, Math.atan2(-dz, -dx), t);
       }
-      this.camera.beta = Scalar.Lerp(this.camera.beta, cfg.lockOnBeta, t);
+      this.camera.beta = Scalar.Lerp(this.camera.beta, this.framing?.lockOnBeta ?? cfg.lockOnBeta, t);
       return;
     }
 
@@ -151,18 +163,19 @@ export class CameraController {
   private getUnobstructedDistance(): number {
     const { alpha, beta } = this.camera;
     const cfg = GameConfig.camera;
+    const desiredDistance = this.desiredDistance + (this.framing?.extraDistance ?? 0);
     const direction = new Vector3(
       Math.cos(alpha) * Math.sin(beta),
       Math.cos(beta),
       Math.sin(alpha) * Math.sin(beta),
     );
-    const end = this.focus.add(direction.scaleInPlace(this.desiredDistance + cfg.obstacleMargin));
+    const end = this.focus.add(direction.scaleInPlace(desiredDistance + cfg.obstacleMargin));
     const hit = this.collision.raycast(this.focus, end);
-    if (!hit) return this.desiredDistance;
+    if (!hit) return desiredDistance;
     return Scalar.Clamp(
       Vector3.Distance(this.focus, hit) - cfg.obstacleMargin,
       cfg.obstructedMinDistance,
-      this.desiredDistance,
+      desiredDistance,
     );
   }
 }

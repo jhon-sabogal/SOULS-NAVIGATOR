@@ -12,12 +12,17 @@ export class ProgressionSystem {
   public readonly death = new DeathSystem();
   /** Último punto de descanso usado. */
   public checkpointId: string | null = null;
+  private readonly conquered = new Set<string>();
 
   constructor(
     private readonly stats: PlayerStats,
     private readonly saves: SaveManager,
     private readonly onSaveError: (error: unknown) => void,
   ) {}
+
+  public get defeatedBosses(): ReadonlySet<string> {
+    return this.conquered;
+  }
 
   /** Recupera la partida guardada; devuelve false si no había ninguna. */
   public async load(): Promise<boolean> {
@@ -27,6 +32,8 @@ export class ProgressionSystem {
     this.levels.set(data.attributes);
     this.death.set(data.droppedExperience);
     this.checkpointId = data.checkpointId;
+    this.conquered.clear();
+    for (const id of data.defeatedBosses) this.conquered.add(id);
     this.applyStats();
     this.stats.reset();
     return true;
@@ -35,6 +42,14 @@ export class ProgressionSystem {
   public gain(amount: number): void {
     this.experience.add(amount);
     this.save();
+  }
+
+  /** Anota la victoria sobre un jefe; devuelve false si ya se le había vencido. */
+  public recordVictory(bossId: string): boolean {
+    if (this.conquered.has(bossId)) return false;
+    this.conquered.add(bossId);
+    this.save();
+    return true;
   }
 
   public canUpgrade(attribute: AttributeType): boolean {
@@ -73,11 +88,12 @@ export class ProgressionSystem {
   public save(): void {
     this.saves
       .save({
-        version: 2,
+        version: 3,
         experience: this.experience.current,
         attributes: { ...this.levels.attributes },
         droppedExperience: this.death.dropped,
         checkpointId: this.checkpointId,
+        defeatedBosses: [...this.conquered],
         updatedAt: Date.now(),
       })
       .catch(this.onSaveError);

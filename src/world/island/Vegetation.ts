@@ -148,7 +148,8 @@ export class Vegetation {
     if (CHECKPOINT_SITES.some((site) => Math.hypot(x - site.x, z - site.z) < 6)) return false;
     // Las explanadas quedan despejadas para combatir.
     return ZONES.every(
-      (zone) => Math.hypot(x - zone.x, z - zone.z) > zone.radius * (allowInZones ? 0.55 : 1) + 1,
+      ({ x: zoneX, z: zoneZ, radius, clearing = 1 }) =>
+        Math.hypot(x - zoneX, z - zoneZ) > (allowInZones ? radius * 0.55 + 1 : radius + clearing),
     );
   }
 

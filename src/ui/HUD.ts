@@ -1,5 +1,6 @@
 import { GameConfig } from "@/core/GameConfig";
-import type { Enemy } from "@/enemies/Enemy";
+import type { Opponent } from "@/combat/Opponent";
+import type { Boss } from "@/enemies/bosses/Boss";
 import { SPELLS } from "@/magic/Spells";
 import type { Player } from "@/player/Player";
 import { WEAPON_ORDER } from "@/player/PlayerWeapons";
@@ -11,6 +12,23 @@ const STYLES = `
 .hud-player { position: absolute; top: 24px; left: 24px; display: grid; gap: 6px; }
 .hud-enemy { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); width: min(520px, 70vw); }
 .hud-enemy p { margin-bottom: 4px; font-size: 16px; text-shadow: 0 1px 3px #000; }
+.hud-boss { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); width: min(780px, 80vw);
+  opacity: 0; transition: opacity 0.9s; }
+.hud-boss.visible { opacity: 1; }
+.hud-boss-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;
+  font-size: 21px; letter-spacing: 1px; text-shadow: 0 1px 4px #000; }
+.hud-boss-phases { display: flex; gap: 9px; margin-right: 4px; }
+.hud-boss-phases i { width: 11px; height: 11px; transform: rotate(45deg); border: 1px solid rgba(240, 233, 216, 0.7);
+  background: rgba(10, 12, 16, 0.75); transition: background 0.4s, box-shadow 0.4s; }
+.hud-boss-phases i.active { background: #d25cff; box-shadow: 0 0 9px #d25cff; }
+.hud-boss-bar { position: relative; height: 17px; overflow: hidden; background: rgba(10, 12, 16, 0.8);
+  border: 1px solid rgba(240, 233, 216, 0.5); }
+.hud-boss-bar div { position: absolute; left: 0; top: 0; height: 100%; }
+.hud-boss-lost { background: #d9b25f; }
+.hud-boss-health { background: linear-gradient(#b83a3a, #7e2020); }
+.hud-boss.enraged .hud-boss-bar { border-color: #d25cff; box-shadow: 0 0 12px rgba(210, 92, 255, 0.55); }
+.hud-boss.enraged .hud-boss-health { background: linear-gradient(#c93a86, #7c1f6b); }
+.hud-boss-bar .hud-boss-half { left: 50%; width: 2px; margin-left: -1px; background: rgba(240, 233, 216, 0.75); }
 .hud-bar { height: 14px; background: rgba(10, 12, 16, 0.75); border: 1px solid rgba(240, 233, 216, 0.45); }
 .hud-bar.thin { height: 8px; width: 200px; }
 .hud-fill { height: 100%; width: 100%; }
@@ -75,6 +93,14 @@ export class HUD {
   private readonly message: HTMLElement;
   private readonly sector: HTMLElement;
   private readonly enemyName = document.createElement("p");
+  private readonly bossPanel: HTMLElement;
+  private readonly bossName = document.createElement("span");
+  private readonly bossPhases = [document.createElement("i"), document.createElement("i")];
+  private readonly bossHealth: HTMLElement;
+  private readonly bossLost: HTMLElement;
+  /** Se sigue mostrando mientras la barra se desvanece. */
+  private boss: Boss | null = null;
+  private bossLostRatio = 1;
   private messageTime = 0;
   private sectorTime = 0;
 
@@ -103,6 +129,17 @@ export class HUD {
     this.enemyPanel = this.addElement(this.root, "hud-enemy");
     this.enemyPanel.append(this.enemyName);
     this.enemyHealth = this.addBar(this.enemyPanel, "hud-health");
+    this.bossPanel = this.addElement(this.root, "hud-boss");
+    const bossTitle = this.addElement(this.bossPanel, "hud-boss-title");
+    const phases = document.createElement("span");
+    phases.className = "hud-boss-phases";
+    phases.append(...this.bossPhases);
+    bossTitle.append(this.bossName, phases);
+    const bossBar = this.addElement(this.bossPanel, "hud-boss-bar");
+    this.bossLost = this.addElement(bossBar, "hud-boss-lost");
+    this.bossHealth = this.addElement(bossBar, "hud-boss-health");
+    // Marca de la mitad: ahí cambia de fase.
+    this.addElement(bossBar, "hud-boss-half");
     this.progress = this.addElement(this.root, "hud-progress");
     this.prompt = this.addElement(this.root, "hud-prompt");
     this.message = this.addElement(this.root, "hud-message");
@@ -129,12 +166,13 @@ export class HUD {
     this.setText(this.prompt, text ?? "");
   }
 
-  /** `enemy` es el que se muestra abajo, o null si no hay ninguno combatiendo. */
+  /** `enemy` es el que se muestra abajo, o null si no hay ninguno combatiendo; el jefe tiene prioridad. */
   public update(
     dt: number,
     { stats, combat }: Player,
     { levels, experience }: ProgressionSystem,
-    enemy: Enemy | null,
+    enemy: Opponent | null,
+    boss: Boss | null,
   ): void {
     this.setFill(this.playerHealth, stats.health);
     this.setFill(this.playerStamina, stats.stamina);
@@ -160,9 +198,10 @@ export class HUD {
 
     if (enemy) {
       this.setFill(this.enemyHealth, enemy.health);
-      this.setText(this.enemyName, enemy.definition.name);
+      this.setText(this.enemyName, enemy.name);
     }
-    this.enemyPanel.style.visibility = enemy ? "visible" : "hidden";
+    this.enemyPanel.style.visibility = enemy && !boss ? "visible" : "hidden";
+    this.updateBoss(dt, boss);
 
     if (this.sectorTime > 0) {
       this.sectorTime -= dt;
@@ -172,6 +211,22 @@ export class HUD {
       this.messageTime -= dt;
       if (this.messageTime <= 0) this.message.classList.remove("visible");
     }
+  }
+
+  private updateBoss(dt: number, boss: Boss | null): void {
+    if (boss && boss !== this.boss) this.bossLostRatio = 1;
+    this.boss = boss ?? this.boss;
+    this.bossPanel.classList.toggle("visible", boss !== null);
+    if (!this.boss) return;
+    const { name, health, phase } = this.boss;
+    const ratio = health.current / health.max;
+    // La vida recién perdida tarda un poco en vaciarse, para que se vea cuánto ha quitado el golpe.
+    this.bossLostRatio = Math.max(ratio, this.bossLostRatio - dt * 0.12);
+    this.setText(this.bossName, name);
+    this.bossHealth.style.width = `${ratio * 100}%`;
+    this.bossLost.style.width = `${this.bossLostRatio * 100}%`;
+    this.bossPanel.classList.toggle("enraged", phase === 2);
+    this.bossPhases.forEach((mark, index) => mark.classList.toggle("active", index < phase));
   }
 
   public dispose(): void {

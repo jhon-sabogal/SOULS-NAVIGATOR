@@ -1,18 +1,18 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
+import type { Opponent } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
-import type { Enemy } from "./Enemy";
 
 export interface OrbHit {
   attack: AttackDefinition;
-  enemy: Enemy;
+  enemy: Opponent;
   position: Vector3;
 }
 
 interface Orb {
   mesh: Mesh;
-  flight: { attack: AttackDefinition; enemy: Enemy; direction: Vector3; travelled: number } | null;
+  flight: { attack: AttackDefinition; enemy: Opponent; direction: Vector3; travelled: number } | null;
 }
 
 const POOL_SIZE = 10;
@@ -45,7 +45,7 @@ export class EnemyOrbs {
   }
 
   /** Lanza un orbe hacia un punto y devuelve de dónde sale. */
-  public launch(enemy: Enemy, attack: AttackDefinition, target: Vector3): Vector3 {
+  public launch(enemy: Opponent, attack: AttackDefinition, target: Vector3): Vector3 {
     const chest = GameConfig.combat.impactHeight;
     const origin = enemy.position.add(new Vector3(0, chest, 0));
     const direction = target.add(new Vector3(0, chest, 0)).subtractInPlace(origin).normalize();

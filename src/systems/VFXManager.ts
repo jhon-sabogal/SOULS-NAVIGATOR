@@ -2,7 +2,7 @@ import {
   Color3,
   Color4,
   Constants,
-  DynamicTexture,
+  type DynamicTexture,
   Mesh,
   MeshBuilder,
   ParticleSystem,
@@ -11,11 +11,15 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import { LightningBolt } from "./LightningBolt";
+import { createRadialTexture, DOT_STOPS } from "./RadialTexture";
 
 export type ImpactKind =
   | "hit"
   | "critical"
   | "parry"
+  | "heavyParry"
+  | "protected"
+  | "burst"
   | "hurt"
   | "arcane"
   | "fire"
@@ -37,6 +41,9 @@ const STYLES: Record<ImpactKind, ImpactStyle> = {
   hit: { sparks: 22, speed: 5, size: 0.07, color: new Color4(1, 0.65, 0.25, 1), flashSize: 0.9, ringSize: 0 },
   critical: { sparks: 55, speed: 8, size: 0.1, color: new Color4(1, 0.8, 0.35, 1), flashSize: 1.6, ringSize: 2.2 },
   parry: { sparks: 90, speed: 10, size: 0.09, color: new Color4(0.65, 0.88, 1, 1), flashSize: 2.2, ringSize: 3.4 },
+  heavyParry: { sparks: 170, speed: 14, size: 0.15, color: new Color4(0.75, 0.9, 1, 1), flashSize: 4.4, ringSize: 7 },
+  protected: { sparks: 10, speed: 4, size: 0.07, color: new Color4(0.8, 0.4, 1, 1), flashSize: 0.7, ringSize: 0 },
+  burst: { sparks: 180, speed: 15, size: 0.16, color: new Color4(1, 0.35, 0.95, 1), flashSize: 6, ringSize: 14 },
   hurt: { sparks: 26, speed: 4, size: 0.09, color: new Color4(1, 0.15, 0.1, 1), flashSize: 0.9, ringSize: 0 },
   arcane: { sparks: 26, speed: 5, size: 0.08, color: new Color4(0.5, 0.65, 1, 1), flashSize: 1, ringSize: 0 },
   fire: { sparks: 110, speed: 9, size: 0.16, color: new Color4(1, 0.42, 0.08, 1), flashSize: 3.6, ringSize: 4.4 },
@@ -69,12 +76,8 @@ export class VFXManager {
   private readonly bolt: LightningBolt;
 
   constructor(private readonly scene: Scene) {
-    const dot = this.createRadialTexture("vfxDotTexture", [
-      [0, 1],
-      [0.35, 0.7],
-      [1, 0],
-    ]);
-    const ring = this.createRadialTexture("vfxRingTexture", [
+    const dot = createRadialTexture("vfxDotTexture", scene, DOT_STOPS);
+    const ring = createRadialTexture("vfxRingTexture", scene, [
       [0, 0],
       [0.72, 0],
       [0.86, 1],
@@ -85,6 +88,9 @@ export class VFXManager {
       hit: this.createSparks("hit", dot),
       critical: this.createSparks("critical", dot),
       parry: this.createSparks("parry", dot),
+      heavyParry: this.createSparks("heavyParry", dot),
+      protected: this.createSparks("protected", dot),
+      burst: this.createSparks("burst", dot),
       hurt: this.createSparks("hurt", dot),
       arcane: this.createSparks("arcane", dot),
       fire: this.createSparks("fire", dot),
@@ -198,23 +204,5 @@ export class VFXManager {
     burst.mesh.scaling.setAll(burst.size * (0.35 + 0.65 * (1 - (1 - t) ** 2)));
     burst.material.alpha = 1 - t;
     if (t >= 1) burst.mesh.setEnabled(false);
-  }
-
-  /** Textura circular blanca; cada parada es [radio, opacidad] de 0 a 1. */
-  private createRadialTexture(name: string, stops: readonly [number, number][]): DynamicTexture {
-    const size = 128;
-    const texture = new DynamicTexture(name, size, this.scene, false);
-    texture.hasAlpha = true;
-    const context = texture.getContext() as CanvasRenderingContext2D;
-    const center = size / 2;
-    const gradient = context.createRadialGradient(center, center, 0, center, center, center);
-    for (const [offset, alpha] of stops) {
-      gradient.addColorStop(offset, `rgba(255, 255, 255, ${alpha})`);
-    }
-    context.clearRect(0, 0, size, size);
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, size, size);
-    texture.update();
-    return texture;
   }
 }

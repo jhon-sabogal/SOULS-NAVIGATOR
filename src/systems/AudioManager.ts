@@ -27,7 +27,26 @@ export type SoundName =
   | "ultimateStart"
   | "ultimateSlam"
   | "enemyDeath"
-  | "playerDeath";
+  | "playerDeath"
+  | "bossAwaken"
+  | "bladeSwing"
+  | "colossalSwing"
+  | "armorStep"
+  | "heavyStep"
+  | "bossDash"
+  | "groundHit"
+  | "heavyParry"
+  | "protected"
+  | "pierceCharge"
+  | "pierceRelease"
+  | "cataclysmCharge"
+  | "cataclysm"
+  | "corruption"
+  | "burst"
+  | "bossDeath"
+  | "swordDrop"
+  | "bodyFall"
+  | "victory";
 
 interface ToneOptions {
   type?: OscillatorType;
@@ -52,7 +71,7 @@ const SILENCE = 0.0001;
 
 /**
  * Sonidos provisionales sintetizados con Web Audio, sin archivos.
- * Etapas posteriores: grabaciones definitivas, música y ambiente desde public/sounds.
+ * La música de los jefes está en BossMusic, que comparte este contexto.
  */
 export class AudioManager {
   private context: AudioContext | null = null;
@@ -174,7 +193,100 @@ export class AudioManager {
         this.tone({ from: 150, to: 34, seconds: 1.6, gain: 0.6 });
         this.tone({ type: "triangle", from: 223, to: 52, seconds: 1.4, gain: 0.25 });
         break;
+      case "bossAwaken":
+        this.tone({ type: "sawtooth", from: 48, to: 74, seconds: 1.8, gain: 0.35 });
+        this.noise({ filter: "bandpass", from: 180, to: 900, q: 1.4, seconds: 1.6, gain: 0.5, attack: 0.9 });
+        this.ring(310 * pitch, 1.4, 0.14);
+        break;
+      case "bladeSwing":
+        this.noise({ filter: "bandpass", from: 900 * pitch, to: 3200 * pitch, q: 1.5, seconds: 0.17, gain: 0.75, attack: 0.05 });
+        break;
+      case "colossalSwing":
+        this.noise({ filter: "bandpass", from: 110, to: 520 * pitch, q: 0.9, seconds: 0.6, gain: 1, attack: 0.2 });
+        this.tone({ from: 70 * pitch, to: 44, seconds: 0.5, gain: 0.4 });
+        break;
+      case "armorStep":
+        this.noise({ filter: "bandpass", from: 2600 * pitch, to: 1700, q: 3, seconds: 0.06, gain: 0.12 });
+        break;
+      case "heavyStep":
+        this.tone({ from: 74 * pitch, to: 30, seconds: 0.3, gain: 0.6 });
+        this.noise({ filter: "lowpass", from: 420, to: 70, seconds: 0.26, gain: 0.45 });
+        this.noise({ filter: "bandpass", from: 1500 * pitch, to: 900, q: 4, seconds: 0.12, gain: 0.12 });
+        break;
+      case "bossDash":
+        this.noise({ filter: "bandpass", from: 500 * pitch, to: 1700, q: 0.8, seconds: 0.26, gain: 0.55, attack: 0.05 });
+        break;
+      case "groundHit":
+        this.tone({ from: 92 * pitch, to: 26, seconds: 0.55, gain: 0.95 });
+        this.noise({ filter: "lowpass", from: 1500, to: 80, seconds: 0.55, gain: 0.85 });
+        this.ring(210 * pitch, 0.9, 0.12);
+        break;
+      case "heavyParry":
+        this.playClang(pitch * 0.42);
+        this.ring(196 * pitch, 2.2, 0.3);
+        this.tone({ from: 110, to: 30, seconds: 0.45, gain: 0.85 });
+        break;
+      case "protected":
+        this.tone({ type: "triangle", from: 260 * pitch, to: 170, seconds: 0.16, gain: 0.2 });
+        break;
+      case "pierceCharge":
+        // Silbido que sube sin parar: nada más suena así.
+        this.tone({ type: "sawtooth", from: 330, to: 1320, seconds: 1.4, gain: 0.17 });
+        this.tone({ type: "sawtooth", from: 349, to: 1397, seconds: 1.4, gain: 0.17 });
+        this.noise({ filter: "bandpass", from: 1200, to: 6500, q: 4, seconds: 1.4, gain: 0.35, attack: 1.1 });
+        break;
+      case "pierceRelease":
+        this.noise({ filter: "highpass", from: 5200, to: 500, seconds: 0.45, gain: 0.85 });
+        this.tone({ type: "sawtooth", from: 1500, to: 90, seconds: 0.4, gain: 0.35 });
+        break;
+      case "cataclysmCharge":
+        // Trueno grave que crece y late cada vez más fuerte.
+        this.tone({ type: "sawtooth", from: 41, to: 82, seconds: 2.5, gain: 0.5 });
+        this.tone({ type: "sawtooth", from: 43.5, to: 87, seconds: 2.5, gain: 0.5 });
+        this.tone({ type: "square", from: 82, to: 247, seconds: 2.5, gain: 0.1 });
+        this.noise({ filter: "lowpass", from: 90, to: 900, seconds: 2.5, gain: 0.8, attack: 2.1 });
+        break;
+      case "cataclysm":
+        this.tone({ from: 88, to: 20, seconds: 1.6, gain: 1 });
+        this.noise({ filter: "lowpass", from: 3200, to: 50, seconds: 1.5, gain: 1 });
+        this.ring(150, 2, 0.2);
+        break;
+      case "corruption":
+        this.tone({ type: "sawtooth", from: 52, to: 39, seconds: 2.2, gain: 0.45 });
+        this.tone({ from: 104, to: 311, seconds: 2, gain: 0.16 });
+        this.noise({ filter: "bandpass", from: 240, to: 1500, q: 2, seconds: 1.8, gain: 0.5, attack: 1.5 });
+        break;
+      case "burst":
+        this.tone({ from: 120, to: 24, seconds: 1.2, gain: 1 });
+        this.noise({ filter: "lowpass", from: 4200, to: 90, seconds: 1.1, gain: 0.9 });
+        this.tone({ type: "sawtooth", from: 620, to: 95, seconds: 0.7, gain: 0.2 });
+        break;
+      case "bossDeath":
+        this.tone({ type: "sawtooth", from: 196, to: 31, seconds: 2.6, gain: 0.35 });
+        this.tone({ type: "triangle", from: 294, to: 49, seconds: 2.6, gain: 0.3 });
+        this.noise({ filter: "bandpass", from: 2200, to: 140, q: 1.2, seconds: 2.4, gain: 0.5, attack: 0.1 });
+        break;
+      case "swordDrop":
+        this.ring(640 * pitch, 1.1, 0.25);
+        this.noise({ filter: "highpass", from: 3800, to: 2200, seconds: 0.09, gain: 0.35 });
+        break;
+      case "bodyFall":
+        this.tone({ from: 82, to: 25, seconds: 0.8, gain: 1 });
+        this.noise({ filter: "lowpass", from: 1100, to: 60, seconds: 0.9, gain: 0.8 });
+        this.ring(250 * pitch, 1, 0.12);
+        break;
+      case "victory":
+        for (const [note, seconds] of [[196, 3.2], [294, 3], [392, 2.8], [494, 2.6], [587, 3.4]]) {
+          this.tone({ type: "triangle", from: note, seconds, gain: 0.17 });
+        }
+        break;
     }
+  }
+
+  /** Contexto y salida para otros generadores de sonido; null si el audio aún no se ha activado. */
+  public get graph(): { context: AudioContext; output: AudioNode } | null {
+    const { context, output } = this;
+    return context?.state === "running" && output ? { context, output } : null;
   }
 
   public dispose(): void {
@@ -225,6 +337,13 @@ export class AudioManager {
     }
     this.noise({ filter: "highpass", from: 5000, to: 3000, seconds: 0.07, gain: 0.5 });
     this.tone({ from: 170, to: 55, seconds: 0.16, gain: 0.5 });
+  }
+
+  /** Resonancia metálica larga, como la de una campana rajada. */
+  private ring(base: number, seconds: number, gain: number): void {
+    for (const [ratio, level] of [[1, 1], [2.32, 0.6], [3.87, 0.35], [5.43, 0.2]]) {
+      this.tone({ from: base * ratio, seconds: seconds / Math.sqrt(ratio), gain: gain * level });
+    }
   }
 
   private tone({ type = "sine", from, to = from, seconds, gain }: ToneOptions): void {

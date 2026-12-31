@@ -28,6 +28,8 @@ export interface BossStrike {
   leapHeight?: number;
   /** Enlaza con otro golpe: no vuelve a la guardia. */
   isLink?: boolean;
+  /** Golpea con la pierna derecha, no con el arma. */
+  isKick?: boolean;
   /** Efecto que produce contra el suelo al golpear. */
   impact?: BossImpact;
 }
@@ -35,8 +37,8 @@ export interface BossStrike {
 /** Desplazamiento sin daño. */
 export interface BossManeuver {
   kind: "maneuver";
-  /** Rodear al jugador, apartarse o correr hacia él. */
-  move: "sidestep" | "retreat" | "rush";
+  /** Dar un paso lateral, apartarse, correr hacia él o rodearlo hecho sombra hasta su otro lado. */
+  move: "sidestep" | "retreat" | "rush" | "shadow";
   /** Tiempo inmóvil antes de moverse, para que se vea venir. */
   prepareSeconds: number;
   /** Duración del movimiento; la carrera termina antes si llega. */

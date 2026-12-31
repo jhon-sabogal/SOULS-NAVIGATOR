@@ -79,13 +79,14 @@ Se puede ir a por cualquiera desde el principio y en el orden que se quiera. Cad
 | | Caballero Veloz | Caballero Colosal |
 | --- | --- | --- |
 | Pone a prueba | Reflejos y lectura de combinaciones | Paciencia, distancia y stamina |
-| Vida | 1300 | 1650 |
+| Vida | 1500 | 1650 |
 | Experiencia | 1200 | 1500 |
-| Ataque especial | Estocada larga: apártate de la línea roja | Cataclismo: aléjate, o rueda hacia el jefe cuando llegue la onda |
+| Ataque especial | Estocada larga: apártate de la línea roja. Barrido a ras de suelo: rueda o sal del círculo rojo | Cataclismo: aléjate, o rueda hacia el jefe cuando llegue la onda |
 
 - **Dos fases**: al llegar a la mitad de la vida se detienen, no se les puede herir y vuelven con ataques nuevos. Ocurre una sola vez por combate.
 - **Parry**: todos los golpes con brillo dorado lo admiten y todos dejan al jefe vulnerable el mismo tiempo. Si se para un golpe a mitad de una combinación, el jefe termina los que le faltan al recuperarse, siempre con tiempo para reaccionar.
 - **Especiales**: brillo rojo, señal en el suelo y un sonido propio; la música baja para que se oiga. No admiten parry.
+- **El Caballero Veloz** también patea: se enciende la pierna en vez de la espada, y admite parry igual. A veces aguanta el golpe unos instantes para que te precipites, y tras algunas caídas sigue atacando. En la segunda fase se hace sombra y te rodea: sigue la hoja magenta.
 - **Si mueres**, el jefe recupera toda la vida y vuelve a la primera fase.
 - **Recompensa**: la primera victoria sobre cada jefe da su experiencia completa y una poción más para siempre. En su arena queda clavada su espada: con **G** (o **A**) se le vuelve a desafiar por una cuarta parte de la experiencia.
 
@@ -101,6 +102,7 @@ Modelos, texturas, música y sonidos se generan con código: no hay archivos de 
 | Vida, velocidad y ataques de los enemigos | `src/enemies/EnemyCatalog.ts` |
 | Qué enemigo hay en cada sitio | `src/enemies/EnemySpawns.ts` |
 | Jefes: vida, daño, tiempos, patrones y descansos | `src/enemies/bosses/SwiftKnight.ts` y `ColossalKnight.ts` |
+| Animaciones de los golpes del Caballero Veloz | `src/enemies/bosses/SwiftClips.ts` |
 | Zonas, caminos, montañas, río y hogueras (el terreno se adapta solo) | `src/world/island/IslandLayout.ts` |
 | Luz, cielo y niebla de cada zona, del menú y de los jefes | `src/world/environment/Moods.ts` |
 | Animaciones del personaje y de los enemigos | `src/player/PlayerClips.ts` y `src/enemies/EnemyClips.ts` |

@@ -24,6 +24,8 @@ export interface BossVisualState {
   /** Retomará la combinación tras el parry. */
   hasPendingStrike: boolean;
   stateProgress: number;
+  /** 0 entero, 1 hecho sombra: solo se ve la hoja. */
+  shadowLevel: number;
   position: Vector3;
   facing: number;
 }
@@ -130,7 +132,7 @@ export class BossEffects {
     this.updateCracks(dt);
     this.updateParticles(state);
     this.fadedOut = state.mode === "dying" ? Math.max(0, state.stateProgress - 1) : 0;
-    const visibility = 1 - this.fadedOut;
+    const visibility = 1 - Math.max(this.fadedOut, state.shadowLevel);
     for (const mesh of this.model.armor) {
       // La espada se queda: marca dónde cayó.
       if (mesh.parent !== this.rig.bones.weapon) mesh.visibility = visibility;
@@ -147,6 +149,8 @@ export class BossEffects {
         break;
       case "dash":
       case "leap":
+      case "fadeOut":
+      case "fadeIn":
       case "swordDrop":
         this.puff(position, 0.4, 16);
         break;
@@ -211,10 +215,12 @@ export class BossEffects {
 
     let edge = CORRUPTION[state.phase].scale(state.mode === "dormant" || state.mode === "defeated" ? 0.18 : 0.4);
     if (state.mode === "dying") edge = edge.scale(Math.max(0, 1 - state.stateProgress * 2));
-    if (attack && strike && strike.impact !== "stomp" && attack.phase !== "recovery") {
+    if (attack && strike && !usesLeg(strike) && attack.phase !== "recovery") {
       const charge = attack.phase === "windup" ? 0.25 + 0.75 * attack.phaseProgress : 1;
       if (strike.attack.isParryable) edge = PARRYABLE.scale(charge);
       else edge = UNPARRYABLE.scale(charge * (0.8 + 0.2 * Math.sin(this.time * 34)));
+    } else if (state.shadowLevel > 0) {
+      edge = CORRUPTION[state.phase].scale(1.2);
     } else if (state.isVulnerable && state.hasPendingStrike) {
       edge = PARRYABLE.scale(0.45 + 0.25 * Math.sin(this.time * 9));
     } else if (state.isVulnerable) {
@@ -243,17 +249,25 @@ export class BossEffects {
   }
 
   /** Halo de lo que va a golpear y estela del arma al hacerlo. */
-  private updateBlade(dt: number, { attack, strike }: BossVisualState): void {
+  private updateBlade(dt: number, { attack, strike, phase, shadowLevel }: BossVisualState): void {
+    if (shadowLevel > 0) {
+      this.trail.source = this.blade;
+      this.glow.source = this.blade;
+      this.trail.update(dt, CORRUPTION[phase].scale(shadowLevel));
+      this.glow.update(dt, CORRUPTION[phase], shadowLevel);
+      return;
+    }
     if (!attack || !strike || attack.phase === "recovery") {
       this.trail.update(dt, null);
       this.glow.update(dt, null, 0);
       return;
     }
     const color = strike.attack.isParryable ? PARRYABLE : UNPARRYABLE;
-    const isStomp = strike.impact === "stomp";
+    const source = usesLeg(strike) ? this.foot : this.blade;
     const isSwinging = attack.phase === "active" || attack.phaseProgress > 0.88;
-    this.trail.update(dt, isSwinging && !isStomp ? color.scale(0.85) : null);
-    this.glow.source = isStomp ? this.foot : this.blade;
+    if (attack.justStarted) this.trail.source = source;
+    this.trail.update(dt, isSwinging && strike.impact !== "stomp" ? color.scale(0.85) : null);
+    this.glow.source = source;
     this.glow.update(dt, color, getGlowCharge(attack));
   }
 
@@ -289,7 +303,9 @@ export class BossEffects {
         position.y + MARK_HEIGHT,
         position.z + Math.cos(facing) * area.forward,
       );
-      this.wave.scaling.set(radius, strike.attack.isParryable ? 0.8 : 1.7, radius);
+      // La de un barrido va a ras de suelo; la de un cataclismo, no.
+      const height = this.definition.isMassive ? (strike.attack.isParryable ? 0.8 : 1.7) : 0.4;
+      this.wave.scaling.set(radius, height, radius);
       getLight(this.wave).emissiveColor.copyFrom(strike.attack.isParryable ? PARRYABLE : UNPARRYABLE);
       this.wave.visibility = 1;
       this.wave.setEnabled(true);
@@ -309,13 +325,14 @@ export class BossEffects {
     if (this.cracksTime <= 0) this.cracks.setEnabled(false);
   }
 
-  private updateParticles({ mode, phase, attack, strike, stateProgress, position }: BossVisualState): void {
+  private updateParticles({ mode, phase, attack, strike, stateProgress, shadowLevel, position }: BossVisualState): void {
     const { height, radius } = this.definition;
     const torso = this.rig.bones.torso.getAbsolutePosition();
     (this.aura.emitter as Vector3).copyFrom(torso);
     setTint(this.aura, CORRUPTION[phase]);
     let rate = 0;
-    if (mode === "fighting" || mode === "triumph") rate = phase === 2 ? 75 : 14;
+    if (shadowLevel > 0) rate = 420;
+    else if (mode === "fighting" || mode === "triumph") rate = phase === 2 ? 75 : 14;
     else if (mode === "awakening") rate = 30;
     else if (mode === "transition") rate = 40 + 180 * Math.min(1, stateProgress * 1.7);
     else if (mode === "dying") rate = stateProgress > 1 ? 220 : 110 * (1 - stateProgress);
@@ -354,6 +371,11 @@ export class BossEffects {
     system.start();
     return system;
   }
+}
+
+/** Golpea con la pierna: es ella, y no el arma, la que se enciende. */
+function usesLeg({ impact, isKick }: BossStrike): boolean {
+  return isKick === true || impact === "stomp";
 }
 
 function getLight(mesh: Mesh): StandardMaterial {

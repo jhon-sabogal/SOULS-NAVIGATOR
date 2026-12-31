@@ -101,6 +101,36 @@ export const BOSS_SOUNDS = {
       s.tone({ from: 1500 * pitch, to: 780, seconds: 0.08, gain: 0.1 });
     },
   },
+  /** Patada en camino: apoya la bota y las placas de la pierna se cierran. Sin filo que suene. */
+  kickReady: {
+    reach: 50,
+    play: (s, { pitch }) => {
+      s.tone({ from: 170 * pitch, to: 85, seconds: 0.12, gain: 1 });
+      s.noise({ filter: "bandpass", from: 1100 * pitch, to: 700, q: 1.8, seconds: 0.14, gain: 1.2, delay: 0.03 });
+    },
+  },
+  swiftKick: {
+    reach: 50,
+    play: (s, { pitch }) => {
+      s.noise({ filter: "bandpass", from: 380 * pitch, to: 1300 * pitch, q: 1.2, seconds: 0.18, gain: 0.95, attack: 0.05 });
+      s.tone({ from: 130 * pitch, to: 60, seconds: 0.12, gain: 0.35, attack: 0.03 });
+    },
+  },
+  /** Se hace sombra: el aire se hunde hacia dentro. Al volver, sale de golpe. */
+  shadowOut: {
+    reach: 70,
+    play: (s) => {
+      s.noise({ filter: "bandpass", from: 2600, to: 240, q: 2, seconds: 0.5, gain: 0.8, attack: 0.04 });
+      s.tone({ type: "sawtooth", from: 220, to: 55, seconds: 0.5, gain: 0.16, attack: 0.03 });
+    },
+  },
+  shadowIn: {
+    reach: 70,
+    play: (s) => {
+      s.noise({ filter: "bandpass", from: 300, to: 3200, q: 2, seconds: 0.2, gain: 0.85, attack: 0.1 });
+      s.ring(740, 0.5, 0.2, 0.12);
+    },
+  },
   colossalSwing: {
     reach: 80,
     play: (s, { pitch }) => {

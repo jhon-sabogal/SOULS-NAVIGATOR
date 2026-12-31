@@ -14,6 +14,8 @@ const VOICES = { swiftKnight: "swift", colossalKnight: "colossal" } as const sat
 const SHARED_SOUNDS: Partial<Record<BossSignal, SoundName>> = {
   dash: "bossDash",
   leap: "bossDash",
+  fadeOut: "shadowOut",
+  fadeIn: "shadowIn",
   landing: "groundHit",
   blade: "groundHit",
   pound: "groundHit",
@@ -101,6 +103,7 @@ export class BossFeedback {
     if (!currentStrike) return;
     const options = { position, seconds: attack.current?.windupSeconds };
     if (isMassive) this.audio.play(currentStrike.impact ? "greatLift" : "greatDrag", options);
+    else if (currentStrike.isKick) this.audio.play("kickReady", options);
     else this.audio.play(currentStrike.attack.isThrust ? "thrustReady" : "cutReady", options);
   }
 
@@ -108,6 +111,7 @@ export class BossFeedback {
     // El pisotón no mueve el arma: ya suena al caer.
     if (!currentStrike || currentStrike.impact === "stomp") return;
     if (isMassive) this.audio.play("colossalSwing", { position });
+    else if (currentStrike.isKick) this.audio.play("swiftKick", { position });
     else this.audio.play(currentStrike.attack.isThrust ? "swiftThrust" : "swiftCut", { position });
   }
 

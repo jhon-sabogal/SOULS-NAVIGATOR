@@ -28,7 +28,7 @@ export type BossMode =
 
 /** Momentos que se acompañan con sonido, efectos y cámara. */
 export type BossSignal =
-  | "awaken" | "fight" | "breath" | "footstep" | "dash" | "leap"
+  | "awaken" | "fight" | "breath" | "footstep" | "dash" | "leap" | "fadeOut" | "fadeIn"
   | "windup" | "swing" | "chargeSpecial" | "releaseSpecial"
   | "transition" | "burst" | "phaseTwo" | "death" | "swordDrop" | "collapse" | "vanish"
   | BossImpact;
@@ -68,6 +68,9 @@ const CORPSE_GIRTH = 0.36;
 /** Metros por segundo a los que aparta a quien tiene debajo. */
 const CORPSE_PUSH_SPEED = 3.2;
 const VANISH_SECONDS = 1.6;
+/** Distancia del jugador a la que reaparece tras hacerse sombra, y lo que tarda en disolverse. */
+const SHADOW_DISTANCE = 3.8;
+const SHADOW_FADE_SECONDS = 0.14;
 const ACTIVE_DISTANCE = 110;
 /** El ataque especial no sale nada más cambiar de fase. */
 const FIRST_SPECIAL_DELAY = 7;
@@ -465,7 +468,7 @@ export class Boss implements Opponent {
     away.y = 0;
     this.strafeSide = this.strafeSide === 1 ? -1 : 1;
     this.maneuver = { step, elapsed: 0, direction: away.normalize(), side: this.strafeSide };
-    if (step.move !== "rush") this.signal("dash");
+    if (step.move === "sidestep" || step.move === "retreat") this.signal("dash");
   }
 
   private updateManeuver(dt: number, maneuver: ActiveManeuver, playerPosition: Vector3): void {
@@ -494,6 +497,18 @@ export class Boss implements Opponent {
       this.move(dt, velocity, 9);
       return;
     }
+    if (step.move === "shadow") {
+      if (before < prepareSeconds) this.signal("fadeOut");
+      if (maneuver.elapsed + dt >= prepareSeconds + seconds) this.signal("fadeIn");
+      // Órbita alrededor del jugador, corrigiendo la distancia por el camino.
+      const outward = this.position.subtract(playerPosition);
+      outward.y = 0;
+      const gap = SHADOW_DISTANCE - outward.length();
+      outward.normalize();
+      const velocity = new Vector3(outward.z * side, 0, -outward.x * side).scaleInPlace(speed);
+      this.move(dt, velocity.addInPlace(outward.scaleInPlace(gap * 6)), Infinity);
+      return;
+    }
     if (step.move === "sidestep") {
       const toPlayer = playerPosition.subtract(this.position);
       toPlayer.y = 0;
@@ -503,6 +518,14 @@ export class Boss implements Opponent {
     // Sale rápido y frena al final.
     const progress = (maneuver.elapsed - prepareSeconds) / seconds;
     this.move(dt, direction.scale(speed * (1.5 - progress)), Infinity);
+  }
+
+  /** 0 entero, 1 hecho sombra. */
+  private get shadowLevel(): number {
+    if (this.maneuver?.step.move !== "shadow") return 0;
+    const { step, elapsed } = this.maneuver;
+    const inside = Math.min(elapsed - step.prepareSeconds, step.prepareSeconds + step.seconds - elapsed);
+    return Math.min(1, Math.max(0, inside / SHADOW_FADE_SECONDS));
   }
 
   /** Sin nada en marcha: guarda la distancia, estudia al jugador y elige el siguiente patrón. */
@@ -753,6 +776,7 @@ export class Boss implements Opponent {
       isHit: this.hitFlashTime > 0,
       hasPendingStrike: this.hasPendingStrike,
       stateProgress: this.getStateProgress(),
+      shadowLevel: this.shadowLevel,
       position: this.position,
       facing: this.facing,
     });
@@ -805,6 +829,7 @@ export class Boss implements Opponent {
         rush: states.rush,
         retreat: states.retreat,
         sidestep: maneuver.side === 1 ? states.sidestepRight : states.sidestepLeft,
+        shadow: maneuver.side === 1 ? states.sidestepRight : states.sidestepLeft,
       }[move];
       const duration = move === "rush" ? prepareSeconds : prepareSeconds + seconds;
       return play(clip, maneuver.elapsed / duration);

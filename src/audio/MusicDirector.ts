@@ -4,11 +4,11 @@ import type { AudioGraph } from "./AudioGraph";
 import { Instruments } from "./Instruments";
 import { BOSS_TRACKS } from "./tracks/bosses";
 import { playCombatLayer } from "./tracks/combatLayer";
-import { COAST_TRACK, MOUNTAIN_TRACK, PLAINS_TRACK, RUINS_TRACK, VALLEY_TRACK } from "./tracks/exploration";
+import { COAST_TRACK, ISLET_TRACK, MOUNTAIN_TRACK, PLAINS_TRACK, RUINS_TRACK, VALLEY_TRACK } from "./tracks/exploration";
 import { DEATH_TRACK, MENU_TRACK, VICTORY_TRACK } from "./tracks/moments";
 import type { Track } from "./tracks/Track";
 
-type RegionTheme = "coast" | "plains" | "valley" | "mountain" | "ruins";
+type RegionTheme = "coast" | "islet" | "plains" | "valley" | "mountain" | "ruins";
 export type MusicTheme = RegionTheme | BossId | "menu" | "death" | "victory";
 
 /** Lo que pide la escena en este momento. */
@@ -24,6 +24,7 @@ export interface MusicCue {
 
 const TRACKS: Record<MusicTheme, Track> = {
   coast: COAST_TRACK,
+  islet: ISLET_TRACK,
   plains: PLAINS_TRACK,
   valley: VALLEY_TRACK,
   mountain: MOUNTAIN_TRACK,
@@ -43,7 +44,8 @@ export const ZONE_THEMES: Record<SectorId, MusicTheme> = {
   mountain: "mountain",
   colossusArena: "mountain",
   ruins: "ruins",
-  swiftArena: "ruins",
+  cloister: "ruins",
+  swiftArena: "islet",
 };
 
 /** Segundos que tarda en apagarse lo que sonaba antes; los que no están aquí entran despacio. */

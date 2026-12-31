@@ -64,7 +64,7 @@ export class StructureBuilder {
   }
 
   /** Columna con basa y capitel; `intact` es la fracción que sigue en pie. */
-  public column(x: number, y: number, z: number, radius: number, height: number, intact = 1): this {
+  public column(x: number, y: number, z: number, radius: number, height: number, intact = 1, color = STONE): this {
     const world = this.toWorld(x, z);
     const base = this.origin.y + y;
     const shaftHeight = height * intact;
@@ -78,14 +78,14 @@ export class StructureBuilder {
       this.scene,
     );
     shaft.convertToFlatShadedMesh();
-    add(shaft, shaftHeight / 2, STONE);
+    add(shaft, shaftHeight / 2, color);
     const foot = MeshBuilder.CreateBox("foot", { width: radius * 2.7, depth: radius * 2.7, height: radius * 0.7 }, this.scene);
     foot.rotation.y = this.origin.yaw ?? 0;
-    add(foot, radius * 0.35, DARK_STONE);
+    add(foot, radius * 0.35, color === STONE ? DARK_STONE : color.scale(0.86));
     if (intact >= 1) {
       const capital = MeshBuilder.CreateBox("capital", { width: radius * 2.7, depth: radius * 2.7, height: radius * 0.8 }, this.scene);
       capital.rotation.y = this.origin.yaw ?? 0;
-      add(capital, height + radius * 0.4, STONE);
+      add(capital, height + radius * 0.4, color);
     } else {
       // Remate roto e irregular, con musgo.
       const stump = createRock(this.scene, "stump", x + z, MOSS, 1);
@@ -93,6 +93,40 @@ export class StructureBuilder {
       add(stump, shaftHeight, MOSS);
     }
     this.collision.addCylinder(world.x, world.z, radius * 1.2, base - 1, base + shaftHeight);
+    return this;
+  }
+
+  /** Tejado a cuatro aguas apoyado en `y`; `ridge` es lo que mide la parte llana de arriba respecto a la base. */
+  public roof(x: number, y: number, z: number, width: number, height: number, depth: number, ridge: number, color: Color3, yaw = 0): this {
+    const mesh = MeshBuilder.CreateCylinder("roof", { height, diameterBottom: Math.SQRT2, diameterTop: Math.SQRT2 * ridge, tessellation: 4 }, this.scene);
+    mesh.rotation.y = Math.PI / 4;
+    mesh.bakeCurrentTransformIntoVertices();
+    mesh.convertToFlatShadedMesh();
+    mesh.scaling.set(width, 1, depth);
+    return this.decorate(mesh, x, y + height / 2, z, color, yaw);
+  }
+
+  /** Media esfera apoyada en `y`; `rise` es su altura respecto al radio. */
+  public dome(x: number, y: number, z: number, radius: number, rise: number, color: Color3): this {
+    const mesh = MeshBuilder.CreateSphere("dome", { diameter: 2, segments: 5, slice: 0.5 }, this.scene);
+    mesh.convertToFlatShadedMesh();
+    mesh.scaling.set(radius, radius * rise, radius);
+    return this.decorate(mesh, x, y, z, color);
+  }
+
+  /** Tambor macizo apoyado en `y`. */
+  public drum(x: number, y: number, z: number, radius: number, height: number, sides: number, color: Color3): this {
+    const mesh = MeshBuilder.CreateCylinder("drum", { height, diameter: radius * 2, tessellation: sides }, this.scene);
+    mesh.convertToFlatShadedMesh();
+    return this.decorate(mesh, x, y + height / 2, z, color);
+  }
+
+  /** Coloca una pieza que se puede atravesar; `y` es la altura de su origen. */
+  private decorate(mesh: Mesh, x: number, y: number, z: number, color: Color3, yaw = 0): this {
+    const world = this.toWorld(x, z);
+    mesh.position.set(world.x, this.origin.y + y, world.z);
+    mesh.rotation.y = (this.origin.yaw ?? 0) + yaw;
+    this.parts.push(paint(mesh, this.vary(color), 0.28));
     return this;
   }
 

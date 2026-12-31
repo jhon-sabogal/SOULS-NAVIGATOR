@@ -42,6 +42,14 @@ export const ENEMY_SPAWNS: readonly EnemySpawn[] = [
   spawn("spectre", "guard", -84, 22),
   spawn("colossus", "guard", -112, 28),
 
+  // Claustro: quien aún reza en él.
+  spawn("colossus", "guard", -128, 84),
+  spawn("spectre", "guard", -138, 74),
+  spawn("spectre", "guard", -118, 88),
+
+  // Orilla de la pasarela: cierran el paso a la isla, donde ya no queda nadie más.
+  spawn("guardian", "guard", -111, -122),
+
   // Ruinas: guardianes que defienden el templo.
   spawn("guardian", "guard", 88, -32),
   spawn("guardian", "guard", 104, -28),

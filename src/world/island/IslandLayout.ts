@@ -9,6 +9,7 @@ export type SectorId =
   | "ruins"
   | "mountain"
   | "farm"
+  | "cloister"
   | "swiftArena"
   | "colossusArena";
 
@@ -51,15 +52,40 @@ export const ISLAND = {
   wadeDepth: 0.9,
 } as const;
 
+/** Islote del primer jefe, en la bahía del suroeste. `yaw` es hacia dónde mira: al embarcadero. */
+export const ISLET = { x: -192, z: -196, radius: 58, yaw: 0.867 } as const;
+
+/** Punto del islote: metros a la derecha y hacia delante, mirando desde su centro al embarcadero. */
+export function toIslet(right: number, forward: number): { x: number; z: number } {
+  const [sin, cos] = [Math.sin(ISLET.yaw), Math.cos(ISLET.yaw)];
+  return { x: ISLET.x + right * cos + forward * sin, z: ISLET.z - right * sin + forward * cos };
+}
+
+/** En el islote o en su laguna. */
+export function isOnIslet(x: number, z: number): boolean {
+  return Math.hypot(x - ISLET.x, z - ISLET.z) < ISLET.radius + 14;
+}
+
 export const ZONES: readonly Zone[] = [
   { id: "coast", name: "Playa del Naufragio", x: 0, z: -166, radius: 13, height: 2, falloff: 26 },
   { id: "plains", name: "Llanura de los Vientos", x: 8, z: -92, radius: 17, height: 7, falloff: 34 },
   { id: "farm", name: "Círculo de los Ecos", x: -92, z: -98, radius: 27, height: 6, falloff: 20 },
   { id: "valley", name: "Valle de las Raíces", x: -104, z: 2, radius: 17, height: 6, falloff: 26 },
-  { id: "swiftArena", name: "Claustro Quebrado", x: -128, z: 80, radius: 23, height: 12, falloff: 14, clearing: 9 },
+  { id: "cloister", name: "Claustro Quebrado", x: -128, z: 80, radius: 23, height: 12, falloff: 14, clearing: 9 },
+  { id: "swiftArena", name: "Isla Abandonada", ...toIslet(0, 10), radius: 23, height: 5, falloff: 12, clearing: 2.5 },
   { id: "ruins", name: "Templo Olvidado", x: 114, z: -14, radius: 27, height: 15, falloff: 18 },
   { id: "colossusArena", name: "Trono del Coloso", x: 152, z: 66, radius: 32, height: 22, falloff: 10 },
   { id: "mountain", name: "Santuario del Pico", x: 46, z: 80, radius: 18, height: 42, falloff: 9 },
+];
+
+/** Llanos del islote para sus edificios. */
+export const TERRACES: readonly Omit<Zone, "id" | "name">[] = [
+  { ...toIslet(0, -24), radius: 20, height: 5.6, falloff: 8 },
+  { ...toIslet(38, -20), radius: 7, height: 10.5, falloff: 9 },
+  { ...toIslet(-40, 20), radius: 5, height: 1.7, falloff: 8 },
+  // El punto de descanso, y la ladera que deja ver el mar desde la explanada.
+  { ...toIslet(6.5, 41), radius: 4, height: 3.1, falloff: 5 },
+  { ...toIslet(37, 11), radius: 9, height: 2.6, falloff: 11 },
 ];
 
 /** Caminos: el terreno se allana a su paso y se tiñen de tierra clara. */
@@ -113,6 +139,36 @@ export const PATHS: readonly (readonly PathNode[])[] = [
     { x: -48, z: 4, height: 10 },
     { x: -104, z: 2, height: 6 },
   ],
+  // Al islote: por el mar es un banco de arena que se puede vadear, con la pasarela encima.
+  [
+    { x: -92, z: -98, height: 6 },
+    { x: -114.3, z: -115.7, height: 5.8 },
+    { x: -120, z: -126, height: 1.6 },
+    { x: -124, z: -130.5, height: -0.6 },
+    { ...toIslet(0, 56), height: -0.6 },
+    { ...toIslet(0, 49), height: 1.3 },
+    { ...toIslet(0, 33), height: 5 },
+    { ...toIslet(0, 10), height: 5 },
+  ],
+  // Por la playa hasta la caseta y su muelle.
+  [
+    { ...toIslet(0, 43), height: 2.6 },
+    { ...toIslet(-24, 37), height: 2 },
+    { ...toIslet(-40, 20), height: 1.7 },
+    { ...toIslet(-47, 23.5), height: 1.2 },
+    { ...toIslet(-54, 27), height: -0.6 },
+    { ...toIslet(-70, 35), height: -0.6 },
+  ],
+  // De la explanada y la residencia al mirador del acantilado.
+  [
+    { ...toIslet(18, -3), height: 5 },
+    { ...toIslet(27, -14), height: 6.6 },
+    { ...toIslet(38, -20), height: 10.5 },
+  ],
+  [
+    { ...toIslet(16, -24), height: 5.6 },
+    { ...toIslet(27, -14), height: 6.6 },
+  ],
 ];
 
 export const PATH_HALF_WIDTH = 3;
@@ -162,10 +218,10 @@ export const SEA_STACKS: readonly (readonly [number, number, number, number])[] 
   [-40, 240, 13, 64],
   [-170, 180, 10, 44],
   [-236, -30, 7, 30],
-  [-206, -150, 9, 27],
+  [-247, -126, 9, 27],
   [340, 160, 34, 120],
   [-360, 210, 40, 140],
-  [-330, -240, 28, 74],
+  [-372, -70, 28, 74],
   [310, -290, 30, 88],
 ];
 
@@ -194,6 +250,12 @@ export const BRIDGES: readonly { name: string; x: number; z: number; yaw: number
   { name: "northBridge", x: -48, z: 4, yaw: -1.63, length: 17 },
 ];
 
+/** Pasarelas de madera entre dos orillas; `end` puede quedar en el mar. `deck` es la altura del tablado. */
+export const PIERS: readonly { name: string; start: { x: number; z: number }; end: { x: number; z: number }; deck: number; width: number }[] = [
+  { name: "boardwalk", start: { x: -119, z: -124.5 }, end: toIslet(0, 47), deck: 1.5, width: 3.4 },
+  { name: "jetty", start: toIslet(-43, 21.5), end: toIslet(-68, 34), deck: 1.3, width: 2.8 },
+];
+
 export interface CheckpointSite {
   id: string;
   name: string;
@@ -207,7 +269,8 @@ export const CHECKPOINT_SITES: readonly CheckpointSite[] = [
   { id: "plains", name: "Llanura de los Vientos", x: 20, z: -98 },
   { id: "farm", name: "Círculo de los Ecos", x: -62, z: -88 },
   { id: "valley", name: "Valle de las Raíces", x: -98, z: 10 },
-  { id: "swift", name: "Antesala del Claustro", x: -112, z: 48 },
+  { id: "cloister", name: "Antesala del Claustro", x: -112, z: 48 },
+  { id: "swift", name: "Embarcadero de la Isla", ...toIslet(6.5, 41) },
   { id: "ruins", name: "Templo Olvidado", x: 94, z: -8 },
   { id: "colossus", name: "Mirador del Coloso", x: 131, z: 33 },
   { id: "mountain", name: "Santuario del Pico", x: 36, z: 84 },

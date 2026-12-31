@@ -1,11 +1,11 @@
-import { Color3, Color4, type Mesh, MeshBuilder, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { Color3, Color4, Mesh, MeshBuilder, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import { createLimb, createRock, mergePainted, paint } from "@/world/island/MeshPainter";
 import { createRandom } from "@/world/island/Noise";
 
 export type Point = readonly [number, number, number];
 /** Ancho y fondo de una sección horizontal. */
 export type Section = readonly [number, number];
-/** Color de una pieza; el de las metálicas incluye cuánto reflejan. */
+/** Color de una pieza; el de las metálicas incluye cuánto reflejan, y el de la piel, -1. */
 export type Finish = Color3 | Color4;
 
 /**
@@ -69,6 +69,39 @@ export class ArmorKit {
     mesh.scaling.set(size[0] * this.height, size[1] * this.height, size[2] * this.height);
     mesh.bakeCurrentTransformIntoVertices();
     return this.add(mesh, at, rotation, color);
+  }
+
+  /**
+   * Volumen continuo hecho de secciones ovaladas, de abajo arriba: cabezas, torsos y melenas. Cada una es
+   * [altura, ancho, fondo, adelanto]; con `sides` par queda una cara plana justo delante.
+   */
+  public loft(sections: readonly (readonly [number, number, number, number])[], color: Finish, sides = 10, x = 0): this {
+    const { height } = this;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (const [y, width, depth, z] of sections) {
+      for (let i = 0; i < sides; i++) {
+        const angle = (i / sides) * Math.PI * 2;
+        positions.push((x + (Math.cos(angle) * width) / 2) * height, y * height, (z + (Math.sin(angle) * depth) / 2) * height);
+      }
+    }
+    const last = sections.length - 1;
+    for (let ring = 0; ring < last; ring++) {
+      for (let i = 0; i < sides; i++) {
+        const [a, b] = [ring * sides + i, ring * sides + ((i + 1) % sides)];
+        indices.push(a, b, b + sides, a, b + sides, a + sides);
+      }
+    }
+    for (let i = 1; i < sides - 1; i++) indices.push(0, i + 1, i, last * sides, last * sides + i, last * sides + i + 1);
+    const data = new VertexData();
+    data.positions = positions;
+    data.indices = indices;
+    data.normals = new Array(positions.length).fill(0);
+    // Las demás piezas las llevan, y para unirlas todas deben tener lo mismo.
+    data.uvs = new Array((positions.length / 3) * 2).fill(0);
+    const mesh = new Mesh("loft", this.scene);
+    data.applyToMesh(mesh);
+    return this.add(mesh, [0, 0, 0], [0, 0, 0], color);
   }
 
   /** Pedrusco irregular; `size` es su radio en cada eje. */
@@ -217,7 +250,7 @@ export class ArmorKit {
     const colors = mesh.getVerticesData(VertexBuffer.ColorKind);
     if (!colors) return mesh;
     for (let vertex = 0; vertex < colors.length / 4; vertex += 3) {
-      const tone = 0.84 + this.random() * 0.26;
+      const tone = polish < 0 ? 0.95 + this.random() * 0.08 : 0.84 + this.random() * 0.26;
       for (let k = 0; k < 3; k++) {
         for (let channel = 0; channel < 3; channel++) colors[(vertex + k) * 4 + channel] *= tone;
       }

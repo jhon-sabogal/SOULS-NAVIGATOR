@@ -1,4 +1,5 @@
 import { Color3 } from "@babylonjs/core";
+import type { BossId, BossPhase } from "@/enemies/bosses/BossTypes";
 import type { SectorId } from "../island/IslandLayout";
 import type { Mood } from "./Mood";
 
@@ -53,7 +54,21 @@ export const ZONE_MOODS: Record<SectorId, Mood> = {
     shadowDarkness: 0.06,
     clouds: 0.6,
   },
+  // Última hora de la tarde en el trópico: luz dorada, aire cargado y un cielo que ya se tuerce.
   swiftArena: {
+    ...DAY,
+    sun: rgb(1, 0.82, 0.52),
+    sunIntensity: 0.8,
+    ambient: rgb(0.8, 0.86, 0.94),
+    ground: rgb(0.5, 0.44, 0.4),
+    ambientIntensity: 0.66,
+    zenith: rgb(0.13, 0.42, 0.74),
+    horizon: rgb(0.97, 0.84, 0.68),
+    fogDensity: 0.0024,
+    shadowDarkness: 0.06,
+    clouds: 0.5,
+  },
+  cloister: {
     ...DAY,
     sun: rgb(1, 0.86, 0.78),
     sunIntensity: 0.66,
@@ -120,31 +135,49 @@ export const MENU_MOOD: Mood = {
   clouds: 0.6,
 };
 
+const COLOSSAL_MOOD: Mood = {
+  sun: rgb(1, 0.62, 0.42),
+  sunIntensity: 0.66,
+  ambient: rgb(0.72, 0.6, 0.76),
+  ground: rgb(0.38, 0.26, 0.26),
+  ambientIntensity: 0.5,
+  zenith: rgb(0.16, 0.12, 0.26),
+  horizon: rgb(0.6, 0.4, 0.36),
+  fogDensity: 0.0032,
+  shadowDarkness: 0.05,
+  clouds: 0.92,
+};
+
+/** El sol se pone sobre la isla: cálido todavía, para que se lean la silueta y los avisos del jefe. */
+const DUEL_MOOD: Mood = {
+  sun: rgb(1, 0.72, 0.42),
+  sunIntensity: 0.76,
+  ambient: rgb(0.76, 0.76, 0.88),
+  ground: rgb(0.44, 0.35, 0.34),
+  ambientIntensity: 0.56,
+  zenith: rgb(0.16, 0.26, 0.52),
+  horizon: rgb(0.92, 0.66, 0.46),
+  fogDensity: 0.0028,
+  shadowDarkness: 0.05,
+  clouds: 0.7,
+};
+
 /** El cielo se cierra durante los combates contra jefes, para que destaquen su silueta y sus avisos. */
-export const BOSS_MOODS: Record<"swiftKnight" | "colossalKnight", Mood> = {
+export const BOSS_MOODS: Record<BossId, Record<BossPhase, Mood>> = {
   swiftKnight: {
-    // Suelo casi neutro: el violeta queda para las vetas del jefe y la niebla.
-    sun: rgb(1, 0.85, 0.76),
-    sunIntensity: 0.6,
-    ambient: rgb(0.68, 0.68, 0.86),
-    ground: rgb(0.32, 0.28, 0.38),
-    ambientIntensity: 0.5,
-    zenith: rgb(0.1, 0.11, 0.32),
-    horizon: rgb(0.46, 0.4, 0.58),
-    fogDensity: 0.0038,
-    shadowDarkness: 0.05,
-    clouds: 0.9,
+    1: DUEL_MOOD,
+    // La energía que lo posee tiñe el aire; la isla sigue siendo la misma.
+    2: {
+      ...DUEL_MOOD,
+      sun: rgb(1, 0.68, 0.46),
+      sunIntensity: 0.72,
+      ambient: rgb(0.74, 0.7, 0.9),
+      ground: rgb(0.42, 0.32, 0.37),
+      zenith: rgb(0.16, 0.2, 0.46),
+      horizon: rgb(0.82, 0.56, 0.52),
+      fogDensity: 0.003,
+      clouds: 0.8,
+    },
   },
-  colossalKnight: {
-    sun: rgb(1, 0.62, 0.42),
-    sunIntensity: 0.66,
-    ambient: rgb(0.72, 0.6, 0.76),
-    ground: rgb(0.38, 0.26, 0.26),
-    ambientIntensity: 0.5,
-    zenith: rgb(0.16, 0.12, 0.26),
-    horizon: rgb(0.6, 0.4, 0.36),
-    fogDensity: 0.0032,
-    shadowDarkness: 0.05,
-    clouds: 0.92,
-  },
+  colossalKnight: { 1: COLOSSAL_MOOD, 2: COLOSSAL_MOOD },
 };

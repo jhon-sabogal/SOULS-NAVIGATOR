@@ -46,6 +46,48 @@ export const COAST_TRACK: Track = {
   },
 };
 
+// --- Isla abandonada: una tarde preciosa en la que algo no encaja. Re mayor con acordes prestados ----
+
+const ISLET_CHORDS: readonly Chord[] = [
+  [38, 57, 62, 64, 66], [43, 55, 58, 62, 64], [38, 57, 61, 64, 66], [34, 53, 57, 62, 64],
+  [35, 54, 57, 62, 66], [43, 55, 58, 62, 64], [33, 52, 55, 62, 64], [33, 52, 55, 58, 61],
+];
+const ISLET_MELODY: Melody = {
+  0: [[3, 78, 6], [9, 76, 3]],
+  1: [[0, 74, 5], [6, 70, 6]],
+  2: [[3, 73, 3], [6, 76, 5]],
+  3: [[0, 77, 8], [9, 76, 3]],
+  4: [[0, 74, 9]],
+  5: [[3, 70, 3], [6, 74, 5]],
+  6: [[0, 76, 9]],
+  7: [[0, 73, 5], [6, 70, 6]],
+};
+/** Arpegio que se mece; los huecos dejan oír las olas. */
+const ISLET_ROCKING: Readonly<Record<number, number>> = { 0: 0, 2: 2, 3: 3, 5: 4, 6: 1, 8: 3, 9: 2 };
+
+export const ISLET_TRACK: Track = {
+  level: 0.85,
+  stepSeconds: 0.262,
+  steps: 12,
+  bars: 8,
+  chords: ISLET_CHORDS,
+  passes: 3,
+  play(music, step, bar, pass) {
+    const chord = ISLET_CHORDS[bar];
+    const { stepSeconds } = ISLET_TRACK;
+    const pluck = ISLET_ROCKING[step];
+    if (pluck !== undefined) music.harp(chord[pluck] + (pluck === 0 ? 12 : 0), step === 0 ? 0.085 : 0.055, 2.6);
+    if (step === 0) {
+      music.drone(chord[0], stepSeconds * 11.5, 0.085);
+      // Las cuerdas solo asoman en los acordes que enturbian la tarde.
+      if (bar % 2 === 1) music.strings([chord[2], chord[3]], stepSeconds * 11.5, 0.02, 950, 1.6);
+      if (pass > 0 && bar >= 5) music.choir([chord[1], chord[3]], stepSeconds * 11.5, 0.022, "u", 1.8);
+    }
+    if (step === 9 && (bar === 3 || bar === 7)) music.bell(chord[4] + 24, 0.016, 5);
+    if (pass > 0) playFlute(music, ISLET_MELODY, bar, step, stepSeconds, 0.055);
+  },
+};
+
 // --- Llanura y círculo de piedras: un camino por delante. Re mixolidio, laúd y percusión suave ------
 
 const PLAINS_CHORDS: readonly Chord[] = [

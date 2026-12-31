@@ -21,6 +21,8 @@ export interface Proportions {
   neckForward: number;
   /** Separación de las manos en la empuñadura. */
   gripSpacing: number;
+  /** Lo que sobresale el vientre: por debajo de los hombros, las manos no se acercan más que esto. */
+  girth?: number;
 }
 
 export const BONES = [
@@ -32,6 +34,8 @@ export type Bone = (typeof BONES)[number];
 
 const RADIANS = Math.PI / 180;
 const WEAPON_GRAVITY = 11;
+/** Grados que gira el cuello a cada lado respecto a los hombros. */
+const MAX_NECK_TURN = 72;
 
 /** Lo que el paso añade a la postura de un pie. */
 export interface FootStep {
@@ -55,6 +59,9 @@ export class HumanoidRig {
   public readonly step: { left: FootStep; right: FootStep } = { left: createFootStep(), right: createFootStep() };
   /** Grados que se giran cadera y piernas hacia donde se camina, sin mover el torso. */
   public heading = 0;
+
+  /** Hacia dónde mira, en grados respecto al cuerpo, y cuánto manda eso sobre la postura, de 0 a 1. */
+  public readonly gaze = { yaw: 0, weight: 0 };
 
   /** El arma va en la mano; al morir la suelta y sigue su propio camino. */
   private isWeaponHeld = true;
@@ -95,7 +102,10 @@ export class HumanoidRig {
       rotate(torso, 0, size.neckHeight * height, size.neckForward * height),
       head.position,
     );
-    setRotation(head, pose.twist * 0.35 + pose.headYaw, pose.lean * 0.45 + pose.headPitch, pose.tilt * 0.3);
+    const posed = pose.twist * 0.35 + pose.headYaw;
+    const { yaw, weight } = this.gaze;
+    const watching = Math.max(pose.twist - MAX_NECK_TURN, Math.min(pose.twist + MAX_NECK_TURN, yaw));
+    setRotation(head, posed + (watching - posed) * weight, pose.lean * 0.45 + pose.headPitch, pose.tilt * 0.3);
 
     this.placeLeg("L", -1, new Vector3(pose.footLX, pose.footLY, pose.footLZ), this.step.left);
     this.placeLeg("R", 1, new Vector3(pose.footRX, pose.footRY, pose.footRZ), this.step.right);
@@ -159,10 +169,14 @@ export class HumanoidRig {
     const { height } = size;
     const { weapon, torso } = bones;
     const angle = pose.armYaw * RADIANS;
+    const { girth = 0 } = size;
+    // A la altura de los hombros ya no estorba; por debajo, las manos lo rodean.
+    const clearance = girth * Math.min(1, Math.max(0, (size.hipHeight + size.waist + size.shoulderHeight - pose.gripY) * 6));
+    const reach = Math.max(pose.reach, clearance) * height;
     const grip = new Vector3(
-      hips.x + Math.sin(angle) * pose.reach * height,
+      hips.x + Math.sin(angle) * reach,
       pose.gripY * height + drop,
-      hips.z + Math.cos(angle) * pose.reach * height,
+      hips.z + Math.cos(angle) * reach,
     );
     const hand = this.placeArm("R", 1, grip);
     const free = torso.position.add(rotate(torso, pose.offX * height, pose.offY * height, pose.offZ * height));

@@ -21,7 +21,7 @@ type LayerName = "sea" | "wash" | "wind" | "howl" | "hollow" | "leaves" | "insec
 
 /** Animales: callan en cuanto empieza una pelea. */
 const ANIMALS: ReadonlySet<NatureSound> = new Set([
-  "gull", "songbird", "forestBird", "raven", "frog", "eagle", "farCreature", "seaCreature",
+  "gull", "songbird", "forestBird", "parrot", "raven", "frog", "eagle", "farCreature", "seaCreature",
 ]);
 /** Distancia a la que se oye cada cosa y altura a la que está. */
 const EVENT_PLACES: Partial<Record<NatureSound, { min: number; max: number; height: number }>> = {
@@ -29,6 +29,7 @@ const EVENT_PLACES: Partial<Record<NatureSound, { min: number; max: number; heig
   eagle: { min: 40, max: 90, height: 45 },
   farCreature: { min: 110, max: 170, height: 20 },
   seaCreature: { min: 90, max: 150, height: 0 },
+  parrot: { min: 12, max: 34, height: 8 },
   raven: { min: 16, max: 40, height: 9 },
   frog: { min: 6, max: 18, height: 0 },
 };

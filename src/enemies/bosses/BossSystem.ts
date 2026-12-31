@@ -3,7 +3,7 @@ import type { PlayerView } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { FogRing } from "@/world/FogRing";
-import { ZONES } from "@/world/island/IslandLayout";
+import { ISLET, ZONES } from "@/world/island/IslandLayout";
 import { Boss, type BossSignalHandler } from "./Boss";
 import type { BossId } from "./BossTypes";
 import { COLOSSAL_KNIGHT } from "./ColossalKnight";
@@ -16,7 +16,7 @@ interface Encounter {
 
 /** Hacia dónde mira cada jefe mientras espera: la entrada de su arena. */
 const HOME_FACING: Record<BossId, number> = {
-  swiftKnight: Math.PI,
+  swiftKnight: ISLET.yaw,
   colossalKnight: -Math.PI * 0.91,
 };
 

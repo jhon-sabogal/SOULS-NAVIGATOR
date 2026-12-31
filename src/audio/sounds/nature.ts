@@ -66,6 +66,30 @@ export const NATURE_SOUNDS = {
       }
     },
   },
+  /** Loro: dos o tres gritos ásperos entre las palmeras. */
+  parrot: {
+    channel: "ambience",
+    reach: 70,
+    play: (s, { pitch }) => {
+      const calls = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < calls; i++) {
+        s.voice({ from: 940 * pitch, to: 1320 * pitch, mouth: [2100, 3000], seconds: 0.16, gain: 0.2, attack: 0.02, delay: i * 0.31, rough: 0.09 });
+        s.voice({ from: 1320 * pitch, to: 760 * pitch, mouth: [2900, 1700], seconds: 0.14, gain: 0.17, attack: 0.02, delay: i * 0.31 + 0.13, rough: 0.09 });
+      }
+    },
+  },
+  /** Una contraventana de la residencia se mueve con el viento y golpea la pared. */
+  shutterCreak: {
+    channel: "ambience",
+    reach: 55,
+    play: (s, { pitch }) => {
+      s.voice({ from: 240 * pitch, to: 410 * pitch, mouth: [900, 1500], seconds: 1.1, gain: 0.13, attack: 0.4, rough: 0.22 });
+      for (const [delay, gain] of [[1.25, 0.4], [1.62, 0.2]]) {
+        s.tone({ from: 190 * pitch, to: 95, seconds: 0.12, gain, attack: 0.002, delay });
+        s.noise({ filter: "bandpass", from: 900 * pitch, to: 500, q: 2, seconds: 0.09, gain: gain * 0.9, delay });
+      }
+    },
+  },
   raven: {
     channel: "ambience",
     reach: 80,

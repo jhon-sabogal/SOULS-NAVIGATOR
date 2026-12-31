@@ -5,6 +5,9 @@ import type { HeightMap } from "./HeightMap";
 import {
   BRIDGES,
   GATE_SITE,
+  ISLET,
+  isOnIslet,
+  PIERS,
   getZone,
   getZoneAt,
   PATH_HALF_WIDTH,
@@ -28,7 +31,8 @@ const FIRE_COLORS: Record<SectorId, Color3> = {
   plains: new Color3(1, 0.7, 0.28),
   farm: new Color3(1, 0.62, 0.2),
   valley: new Color3(0.36, 1, 0.56),
-  swiftArena: new Color3(0.74, 0.4, 1),
+  cloister: new Color3(0.74, 0.4, 1),
+  swiftArena: new Color3(1, 0.64, 0.24),
   ruins: new Color3(0.34, 0.82, 1),
   colossusArena: new Color3(1, 0.45, 0.16),
   mountain: new Color3(0.5, 0.95, 1),
@@ -80,10 +84,15 @@ export class Bronzework {
 
   private furnishArenas(): void {
     // Siempre por fuera del círculo de combate.
-    const swift = getCenter("swiftArena");
+    const cloister = getCenter("cloister");
     for (const step of [1, 4, 7, 10, 14]) {
       const angle = (step / 16) * Math.PI * 2;
-      this.brazier(swift, Math.cos(angle) * 21.5, 0.12, Math.sin(angle) * 21.6, 1.6, "swiftArena");
+      this.brazier(cloister, Math.cos(angle) * 21.5, 0.12, Math.sin(angle) * 21.6, 1.6, "cloister");
+    }
+    const swift = { ...getCenter("swiftArena"), yaw: ISLET.yaw };
+    for (const degrees of [66, 114, 306, 234]) {
+      const angle = (degrees / 180) * Math.PI;
+      this.brazier(swift, Math.cos(angle) * 21.7, 0.12, Math.sin(angle) * 21.7, 1.5, "swiftArena");
     }
     const colossus = getCenter("colossusArena");
     for (const degrees of [105, 165, 285, 345]) {
@@ -107,6 +116,17 @@ export class Bronzework {
         for (const side of [-1, 1]) this.lamp(frame, side * 3.1, top, (end * length) / 2, "plains");
       }
     }
+    // Faroles sobre postes, a un lado y a otro de las pasarelas.
+    for (const { start, end, deck, width } of PIERS) {
+      const [dx, dz] = [end.x - start.x, end.z - start.z];
+      const length = Math.hypot(dx, dz);
+      const frame = { x: start.x, z: start.z, y: 0, yaw: Math.atan2(dx, dz) };
+      for (let d = 5, side = 1; d < length - 1; d += 9.5, side = -side) {
+        const x = side * (width / 2 + 0.15);
+        this.plate(frame, x, deck - 1.6, d, 0.16, 3.3, 0.16);
+        this.lamp(frame, x, deck + 1.7, d, "swiftArena", deck);
+      }
+    }
   }
 
   /** Un farol en cada recodo de los caminos: de noche o con niebla se sabe por dónde seguir. */
@@ -120,7 +140,8 @@ export class Bronzework {
         for (const t of length > 34 ? [0.5, 1] : [1]) {
           const x = from.x + (to.x - from.x) * t;
           const z = from.z + (to.z - from.z) * t;
-          const reach = PATH_HALF_WIDTH + 1.3;
+          // En el islote, los faroles buscan el borde de las losas.
+          const reach = isOnIslet(x, z) ? PATH_HALF_WIDTH + 0.7 : PATH_HALF_WIDTH + 1.3;
           // Al lado del camino, en perpendicular; si un lado está ocupado, en el otro.
           const spot = [side, -side]
             .map((sign) => ({ x: x + ((to.z - from.z) / length) * reach * sign, z: z - ((to.x - from.x) / length) * reach * sign }))
@@ -135,7 +156,7 @@ export class Bronzework {
   }
 
   private canStand({ x, z }: { x: number; z: number }, placed: readonly { x: number; z: number }[]): boolean {
-    if (this.collision.isOccupied(x, z, 1.2) || this.heights.getSlope(x, z) > 0.6) return false;
+    if (this.collision.isOccupied(x, z, 1.2) || this.heights.getSlope(x, z) > 0.6 || this.heights.getHeight(x, z) < 0.5) return false;
     if (projectOnPath(RIVER, x, z).distance < 9) return false;
     // Sin invadir otro camino ni las explanadas.
     if (PATHS.some((path) => projectOnPath(path, x, z).distance < PATH_HALF_WIDTH + 0.6)) return false;

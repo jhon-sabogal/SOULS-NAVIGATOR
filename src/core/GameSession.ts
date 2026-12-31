@@ -336,7 +336,7 @@ export class GameSession {
     const { x, z } = player.position;
     const boss = bossSystem.active;
     const { zoneRate, bossRate } = GameConfig.lighting;
-    const mood = boss ? BOSS_MOODS[boss.definition.id] : ZONE_MOODS[getZoneAt(x, z).id];
+    const mood = boss ? BOSS_MOODS[boss.definition.id][boss.phase] : ZONE_MOODS[getZoneAt(x, z).id];
     // En tiempo real cuando el mundo avanza; el hitstop también detiene las olas.
     this.sceneManager.update(dt, player.position, mood, boss ? bossRate : zoneRate);
     this.experienceOrb.update(rawDelta, progression.death.dropped?.position ?? null);

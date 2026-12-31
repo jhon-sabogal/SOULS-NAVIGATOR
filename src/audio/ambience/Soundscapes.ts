@@ -38,6 +38,10 @@ const SOUNDSCAPES: Record<SectorId, Soundscape> = {
     events: { songbird: 5, forestBird: 2.6, branchCreak: 2.4, frog: 1.6 },
   },
   swiftArena: {
+    wind: 0.5, howl: 0, hollow: 0.28, leaves: 0.75, insects: 0.6, hall: 0.08, echo: 0.03,
+    events: { gull: 2.4, parrot: 2.2, songbird: 2.6, shutterCreak: 2, seaCreature: 0.3 },
+  },
+  cloister: {
     wind: 0.55, howl: 0.25, hollow: 0.8, leaves: 0.35, insects: 0.1, hall: 0.4, echo: 0.08,
     events: { raven: 2.6, stoneCreak: 2.4 },
   },

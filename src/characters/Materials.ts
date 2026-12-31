@@ -6,7 +6,12 @@ export function metal(r: number, g: number, b: number, polish = 1): Color4 {
   return new Color4(r, g, b, polish);
 }
 
-/** Metal, cuero y tela pintados por vértices, con un brillo contenido. */
+/** Piel: ni refleja ni lleva la trama de la tela. */
+export function skin({ r, g, b }: Color3): Color4 {
+  return new Color4(r, g, b, -1);
+}
+
+/** Metal, cuero, tela y piel pintados por vértices, con un brillo contenido. */
 export class ArmorMaterial extends StandardMaterial {
   /** Luz que envuelve a quien la lleva; en `a`, su intensidad de 0 a 1. */
   public readonly aura = new Color4(0, 0, 0, 0);

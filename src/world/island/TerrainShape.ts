@@ -1,5 +1,6 @@
 import {
   ISLAND,
+  ISLET,
   MOUNTAINS,
   PATH_FALLOFF,
   PATH_HALF_WIDTH,
@@ -8,6 +9,7 @@ import {
   RIVER,
   RIVER_DEPTH,
   RIVER_HALF_WIDTH,
+  TERRACES,
   ZONES,
 } from "./IslandLayout";
 import { fbm, noise2, ridged, smoothstep } from "./Noise";
@@ -46,6 +48,26 @@ function getMountainHeight(x: number, z: number): number {
   return height;
 }
 
+/**
+ * Islote: playas tendidas hacia el embarcadero, acantilados a su espalda y, alrededor, una laguna poco
+ * profunda. Lejos de él, el fondo del mar.
+ */
+function getIsletHeight(x: number, z: number): number {
+  const dx = x - ISLET.x;
+  const dz = z - ISLET.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > ISLET.radius + 40) return ISLAND.seaFloor;
+  const [u, v] = [dx / (distance || 1), dz / (distance || 1)];
+  const coast = ISLET.radius + (fbm(u * 2.2 + 17, v * 2.2 + 3, 3) - 0.5) * 18;
+  const forward = u * Math.sin(ISLET.yaw) + v * Math.cos(ISLET.yaw);
+  const cliff = smoothstep(0.22, -0.3, forward + (noise2(u * 3 + 8, v * 3) - 0.5) * 0.3);
+  const inland = coast - distance;
+  const rise = lerp(smoothstep(-20, 27, inland), smoothstep(-4, 4, inland), cliff);
+  const hills = 4.5 + fbm(x * 0.03 + 70, z * 0.03 + 5, 3) * 6 + cliff * 5.5;
+  const lagoon = lerp(-1.6, ISLAND.seaFloor, smoothstep(0, lerp(42, 9, cliff), -inland));
+  return Math.max(lerp(ISLAND.seaFloor, hills, rise), lagoon);
+}
+
 /** Altura del terreno en un punto. Es costosa: Terrain la muestrea una vez y luego interpola. */
 export function computeHeight(x: number, z: number): number {
   const radius = Math.hypot(x, z);
@@ -58,13 +80,14 @@ export function computeHeight(x: number, z: number): number {
   const rise = lerp(beachRise, cliffRise, cliff);
   let height = lerp(ISLAND.seaFloor, hills + cliff * 7, rise);
   height += getMountainHeight(x, z) * smoothstep(-6, 16, inland);
+  height = Math.max(height, getIsletHeight(x, z));
 
   for (const path of PATHS) {
     const { distance, height: pathHeight } = projectOnPath(path, x, z);
     const weight = 1 - smoothstep(PATH_HALF_WIDTH, PATH_HALF_WIDTH + PATH_FALLOFF, distance);
     height = lerp(height, pathHeight, weight);
   }
-  for (const zone of ZONES) {
+  for (const zone of [...TERRACES, ...ZONES]) {
     const distance = Math.hypot(x - zone.x, z - zone.z);
     const weight = 1 - smoothstep(zone.radius, zone.radius + zone.falloff, distance);
     height = lerp(height, zone.height, weight);

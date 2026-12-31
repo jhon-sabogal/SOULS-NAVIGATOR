@@ -5,7 +5,7 @@ import { createKeyBuilder, type Pose, type StrikeClip } from "@/characters/Pose"
 /** Guardia de la primera fase: encorvado por el peso, con el mandoble casi arrastrando. */
 export const STANCE: Pose = {
   hipX: 0, hipY: -0.035, hipZ: 0,
-  lean: 24, twist: 12, tilt: 4, headPitch: -8, headYaw: -8,
+  lean: 5, twist: 12, tilt: 3, headPitch: -2, headYaw: -8,
   armYaw: 58, reach: 0.26, gripY: 0.34,
   bladeYaw: 30, bladePitch: 21, bladeRoll: 0,
   twoHanded: 0, offX: -0.26, offY: -0.06, offZ: 0.14,
@@ -16,7 +16,7 @@ export const STANCE: Pose = {
 /** Guardia de la segunda: erguido, con el mandoble al hombro y las dos manos en él. */
 export const FIERCE_STANCE: Pose = {
   ...STANCE,
-  hipY: -0.05, lean: 16, twist: 22, tilt: 0, headPitch: -6, headYaw: -18,
+  hipY: -0.05, lean: 7, twist: 22, tilt: 0, headPitch: -4, headYaw: -18,
   armYaw: 34, reach: 0.2, gripY: 0.58, bladeYaw: 158, bladePitch: -34, twoHanded: 1,
   footLZ: 0.12, footRZ: -0.13,
 };

@@ -69,12 +69,15 @@ Se empieza en la playa del sur y se puede ir a cualquier sitio desde el principi
 | Valle de las Raíces | Bosque denso con emboscadas |
 | Templo Olvidado | Ruinas defendidas por guardianes |
 | Santuario del Pico | Ruta vertical de montaña |
-| Claustro Quebrado | Ruinas con columnas al oeste: arena del Caballero Veloz |
+| Claustro Quebrado | Ruinas con columnas al oeste, con un coloso y dos espectros |
+| Isla Abandonada | Al suroeste, cruzando una pasarela de madera desde el Círculo de los Ecos: playas, acantilados y una mansión en ruinas. La explanada de delante es la arena del Caballero Veloz |
 | Trono del Coloso | Explanada junto al mar, al este: arena del Caballero Colosal |
 
 Enemigos: **Acechador** (ágil), **Guardián Antiguo** (humanoide), **Coloso Musgoso** (pesado) y **Espectro Lúcido** (a distancia; sus orbes se desvían con parry).
 
 ## Los dos jefes
+
+El **Caballero Veloz** es un noble venido a menos dentro de una armadura rota, con la cara al descubierto y la mirada siempre puesta en ti. El **Caballero Colosal**, una mole coronada de melena cobriza a la que ninguna armadura abarca del todo.
 
 Se puede ir a por cualquiera desde el principio y en el orden que se quiera. Cada uno tiene una hoguera cerca de su arena.
 
@@ -107,7 +110,9 @@ Modelos, texturas, música y sonidos se generan con código: no hay archivos de 
 | Jefes: vida, daño, tiempos, patrones y descansos | `src/enemies/bosses/SwiftKnight.ts` y `ColossalKnight.ts` |
 | Animaciones de los golpes de cada jefe | `src/enemies/bosses/SwiftClips.ts` y `ColossalClips.ts` |
 | Modelos de las armas, y sus auras y efectos | `src/player/WeaponModels.ts` y `PlayerEffects.ts` |
+| Aspecto de cada jefe | `src/enemies/bosses/SwiftKnightModel.ts` y `ColossalKnightModel.ts` |
 | Zonas, caminos, montañas, río y hogueras (el terreno se adapta solo) | `src/world/island/IslandLayout.ts` |
+| Mansión, explanada, muelles y casetas de la Isla Abandonada | `src/world/island/PrivateIsland.ts` |
 | Luz, cielo y niebla de cada zona, del menú y de los jefes | `src/world/environment/Moods.ts` |
 | Animaciones del personaje y de los enemigos | `src/player/PlayerClips.ts` y `src/enemies/EnemyClips.ts` |
 | Música | `src/audio/tracks/` |

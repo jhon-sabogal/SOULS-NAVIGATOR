@@ -34,7 +34,8 @@ export function reflectMood({ zenith, horizon, ground, sun, sunIntensity, ambien
 
 /**
  * Metal gastado: refleja el cielo con el tono de la pieza y tiene mugre y arañazos. Cuánto refleja
- * cada pieza va en la transparencia de sus vértices, así la tela y el cuero no brillan.
+ * cada pieza va en la transparencia de sus vértices, así la tela y el cuero no brillan; en negativo es
+ * piel, que además es lisa.
  */
 export class MetalPlugin extends MaterialPluginBase {
   /** Con cardenillo, como el bronce que lleva siglos a la intemperie. */
@@ -103,11 +104,13 @@ uniform sampler2D metalNoise;`,
   vec2 metalUv = vMetalPoint.xy * 1.3 + vMetalPoint.zx * vec2(0.9, 0.5);
   float grime = texture2D(metalNoise, metalUv * 0.55).g;
   float scratches = texture2D(metalNoise, metalUv * vec2(2.6, 0.32)).a;
+  float shine = max(vMetalPoint.w, 0.0);
   // La tela y el cuero solo tienen una trama suave.
-  baseColor.rgb *= mix(0.86 + 0.28 * scratches, (0.62 + 0.72 * grime) * (0.86 + 0.28 * scratches), vMetalPoint.w);
-  float polish = vMetalPoint.w * smoothstep(0.18, 0.66, grime * 0.55 + scratches * 0.45);
+  float weave = mix(0.86 + 0.28 * scratches, 1.0, step(vMetalPoint.w, -0.5));
+  baseColor.rgb *= mix(weave, (0.62 + 0.72 * grime) * weave, shine);
+  float polish = shine * smoothstep(0.18, 0.66, grime * 0.55 + scratches * 0.45);
   #ifdef METAL_ANCIENT
-    float patina = smoothstep(0.44, 0.62, texture2D(metalNoise, metalUv * 0.38 + 0.4).r) * vMetalPoint.w;
+    float patina = smoothstep(0.44, 0.62, texture2D(metalNoise, metalUv * 0.38 + 0.4).r) * shine;
     baseColor.rgb = mix(baseColor.rgb, vec3(0.27, 0.52, 0.45) * (0.7 + 0.5 * scratches), patina * 0.8);
     polish *= 1.0 - patina * 0.8;
   #endif

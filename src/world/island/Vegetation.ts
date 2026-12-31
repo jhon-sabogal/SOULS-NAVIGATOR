@@ -1,7 +1,19 @@
 import { Color3, type Material, Matrix, Mesh, MeshBuilder, Quaternion, Scene, Vector3 } from "@babylonjs/core";
 import type { CollisionWorld } from "../CollisionWorld";
 import type { HeightMap } from "./HeightMap";
-import { CHECKPOINT_SITES, getPathDistance, getZoneAt, projectOnPath, RIVER, type SectorId, ZONES } from "./IslandLayout";
+import {
+  CHECKPOINT_SITES,
+  getPathDistance,
+  getZone,
+  getZoneAt,
+  ISLET,
+  isOnIslet,
+  projectOnPath,
+  RIVER,
+  type SectorId,
+  toIslet,
+  ZONES,
+} from "./IslandLayout";
 import { createLimb, createRock, mergePainted, paint } from "./MeshPainter";
 import { createRandom, noise2 } from "./Noise";
 
@@ -11,6 +23,8 @@ type PlantType =
   | "blossom"
   | "pine"
   | "palm"
+  | "jungle"
+  | "banana"
   | "mushroom"
   | "bigFlower"
   | "bush"
@@ -35,6 +49,8 @@ const STYLES: Record<PlantType, PlantStyle> = {
   blossom: { collisionRadius: 0.65, collisionHeight: 8, scale: [0.9, 1.7], viewDistance: 420, castsShadow: true },
   pine: { collisionRadius: 0.5, collisionHeight: 8, scale: [0.9, 1.9], viewDistance: 420, castsShadow: true },
   palm: { collisionRadius: 0.35, collisionHeight: 6, scale: [0.9, 1.4], viewDistance: 300, castsShadow: true },
+  jungle: { collisionRadius: 0.8, collisionHeight: 8, scale: [0.9, 1.5], viewDistance: 420, castsShadow: true },
+  banana: { collisionRadius: 0, collisionHeight: 0, scale: [0.8, 1.7], viewDistance: 170, castsShadow: true },
   mushroom: { collisionRadius: 0.45, collisionHeight: 3, scale: [0.6, 2.2], viewDistance: 200, castsShadow: true },
   bigFlower: { collisionRadius: 0, collisionHeight: 0, scale: [0.7, 1.5], viewDistance: 140, castsShadow: true },
   bush: { collisionRadius: 0, collisionHeight: 0, scale: [0.6, 1.5], viewDistance: 170, castsShadow: true },
@@ -50,13 +66,23 @@ const MIX: Record<SectorId, Partial<Record<PlantType, number>>> = {
   plains: { parasol: 0.06, oak: 0.035, bush: 0.1, boulder: 0.045, bigFlower: 0.05 },
   farm: { parasol: 0.05, bush: 0.08, boulder: 0.05, bigFlower: 0.04 },
   valley: { oak: 0.26, blossom: 0.17, mushroom: 0.13, bush: 0.16, bigFlower: 0.09, boulder: 0.05 },
-  swiftArena: { oak: 0.17, blossom: 0.22, mushroom: 0.08, bush: 0.12, slab: 0.05 },
+  cloister: { oak: 0.17, blossom: 0.22, mushroom: 0.08, bush: 0.12, slab: 0.05 },
+  swiftArena: { jungle: 0.17, palm: 0.27, banana: 0.26, bush: 0.12, bigFlower: 0.08, boulder: 0.03 },
   ruins: { parasol: 0.07, oak: 0.05, bush: 0.1, boulder: 0.08, slab: 0.03 },
   colossusArena: { slab: 0.09, boulder: 0.1, parasol: 0.03, bush: 0.05 },
   mountain: { pine: 0.17, boulder: 0.1, slab: 0.07, bush: 0.04 },
 };
 
+/** Playa del islote, y el lado de la explanada desde el que se ve el mar: allí solo crecen matas. */
+const ISLET_BEACH: Partial<Record<PlantType, number>> = { palm: 0.2, banana: 0.05, bush: 0.06, boulder: 0.05 };
+const ISLET_VIEW: Partial<Record<PlantType, number>> = { banana: 0.34, bush: 0.24, bigFlower: 0.14 };
+/** Palmeras plantadas a mano: la avenida de entrada, y la que crece dentro del ala hundida. */
+const ISLET_PALMS: readonly (readonly [right: number, forward: number, height?: number])[] = [
+  [-6.4, 41], [-6.6, 35], [7.4, 34.6], [-9.2, -25.6, 6.8], [22, -14], [-22, -13], [24.5, 30], [-26, 26],
+];
+
 const PLANTING_STEP = 7;
+const ISLET_STEP = 3.9;
 const GRASS_STEP = 1.9;
 const CHUNK_SIZE = 65;
 const PATH_CLEARANCE = 5;
@@ -73,7 +99,7 @@ export class Vegetation {
   public readonly shadowCasters: Mesh[] = [];
   private readonly chunks: Chunk[] = [];
   private readonly batches = new Map<string, { type: PlantType; matrices: Matrix[]; tints: number[] }>();
-  private readonly random = createRandom(4217);
+  private random = createRandom(4217);
 
   constructor(
     private readonly scene: Scene,
@@ -84,6 +110,7 @@ export class Vegetation {
   ) {
     this.plantTrees();
     this.plantGrass();
+    this.plantIslet();
     this.buildChunks(materials);
   }
 
@@ -101,10 +128,41 @@ export class Vegetation {
         const x = gx + this.random() * PLANTING_STEP;
         const z = gz + this.random() * PLANTING_STEP;
         const roll = this.random();
-        if (!this.canPlant(x, z, PATH_CLEARANCE)) continue;
+        if (isOnIslet(x, z) || !this.canPlant(x, z, PATH_CLEARANCE)) continue;
         const height = this.heights.getHeight(x, z);
         const type = this.choosePlant(x, z, height, roll);
         if (type) this.place(type, x, z, height);
+      }
+    }
+  }
+
+  /** El islote va aparte, más tupido y con sus propias plantas. */
+  private plantIslet(): void {
+    this.random = createRandom(977);
+    for (const [right, forward, height] of ISLET_PALMS) {
+      const { x, z } = toIslet(right, forward);
+      this.place("palm", x, z, height ?? this.heights.getHeight(x, z));
+    }
+    this.scatterOnIslet(ISLET_STEP, (x, z) => {
+      const roll = this.random();
+      if (!this.canPlant(x, z, 4.4)) return;
+      const height = this.heights.getHeight(x, z);
+      const mix = height < 3 ? ISLET_BEACH : isOpenView(x, z) ? ISLET_VIEW : MIX.swiftArena;
+      const type = pick(mix, roll, 0.55 + 0.9 * noise2(x * 0.05 + 3, z * 0.05));
+      if (type) this.place(type, x, z, height);
+    });
+    this.scatterOnIslet(GRASS_STEP, (x, z) => {
+      const roll = this.random();
+      const height = this.heights.getHeight(x, z);
+      if (roll > 0.5 || height < 3.6 || !this.canPlant(x, z, 3, true)) return;
+      this.place(roll < 0.07 ? "flowers" : "grass", x, z, height);
+    });
+  }
+
+  private scatterOnIslet(step: number, plant: (x: number, z: number) => void): void {
+    for (let dx = -ISLET.radius; dx < ISLET.radius; dx += step) {
+      for (let dz = -ISLET.radius; dz < ISLET.radius; dz += step) {
+        plant(ISLET.x + dx + this.random() * step, ISLET.z + dz + this.random() * step);
       }
     }
   }
@@ -117,12 +175,7 @@ export class Vegetation {
     const altitudeDensity = height > 34 ? Math.max(0, 1 - (height - 34) / 60) : 1;
     // Claros y arboledas en lugar de un reparto uniforme.
     const grove = 0.45 + 1.1 * noise2(x * 0.03 + 9, z * 0.03);
-    let threshold = 0;
-    for (const [type, chance] of Object.entries(MIX[sector]) as [PlantType, number][]) {
-      threshold += chance * grove * altitudeDensity;
-      if (roll < threshold) return type;
-    }
-    return null;
+    return pick(MIX[sector], roll, grove * altitudeDensity);
   }
 
   private plantGrass(): void {
@@ -132,7 +185,7 @@ export class Vegetation {
         const z = gz + this.random() * GRASS_STEP;
         const density = noise2(x * 0.045, z * 0.045);
         const roll = this.random();
-        if (roll > density * 0.75) continue;
+        if (roll > density * 0.75 || isOnIslet(x, z)) continue;
         const height = this.heights.getHeight(x, z);
         if (height < 4 || height > 48 || !this.canPlant(x, z, 3.4, true)) continue;
         const isFlower = noise2(x * 0.09 + 50, z * 0.09) > 0.62 && roll < density * 0.3;
@@ -218,6 +271,25 @@ export class Vegetation {
   }
 }
 
+/** Elige una planta según su probabilidad, multiplicada por `density`. */
+function pick(mix: Partial<Record<PlantType, number>>, roll: number, density: number): PlantType | null {
+  let threshold = 0;
+  for (const [type, chance] of Object.entries(mix) as [PlantType, number][]) {
+    threshold += chance * density;
+    if (roll < threshold) return type;
+  }
+  return null;
+}
+
+/** A la derecha de la explanada, según se llega: el lado que da al océano. */
+function isOpenView(x: number, z: number): boolean {
+  const { x: arenaX, z: arenaZ } = getZone("swiftArena");
+  const [dx, dz] = [x - arenaX, z - arenaZ];
+  const right = dx * Math.cos(ISLET.yaw) - dz * Math.sin(ISLET.yaw);
+  const forward = dx * Math.sin(ISLET.yaw) + dz * Math.cos(ISLET.yaw);
+  return right > 0 && Math.abs(forward) < right * 0.55;
+}
+
 const BARK = new Color3(0.46, 0.31, 0.24);
 const PALE_BARK = new Color3(0.72, 0.6, 0.5);
 
@@ -242,6 +314,19 @@ function createRoots(scene: Scene, count: number, radius: number, color: Color3)
       color,
       5,
     );
+  });
+}
+
+/** Hoja larga que se dobla por su peso: tres tramos, cada uno con su inclinación y su anchura. */
+function createFrond(scene: Scene, base: Vector3, yaw: number, pitches: readonly number[], widths: readonly number[], length: number, color: Color3): Mesh[] {
+  const tip = base.clone();
+  return pitches.map((pitch, index) => {
+    const step = new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).scaleInPlace(length);
+    const blade = MeshBuilder.CreateBox("frond", { width: widths[index], height: 0.05, depth: length * 1.06 }, scene);
+    blade.position.copyFrom(tip).addInPlace(step.scale(0.5));
+    blade.rotation.set(pitch, yaw, 0);
+    tip.addInPlace(step);
+    return paint(blade, color.scale(1 + index * 0.08), 0.2, [0.4 + index * 0.3, 0.4 + index * 0.3]);
   });
 }
 
@@ -305,13 +390,34 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
   const frond = new Color3(0.36, 0.74, 0.32);
   const palm = mergePainted("palm", [
     ...trunk([[0, -0.4, 0, 0.42], [0.6, 2.4, 0, 0.3], [1.5, 4.8, 0, 0.24], [2.6, 6.8, 0, 0.2]], PALE_BARK),
-    ...Array.from({ length: 8 }, (_, index) => {
-      const angle = (index / 8) * Math.PI * 2;
-      const blade = MeshBuilder.CreateBox("frond", { width: 0.75, height: 0.07, depth: 3.4 }, scene);
-      blade.position.set(2.6 + Math.sin(angle) * 1.5, 6.6, Math.cos(angle) * 1.5);
-      blade.rotation.set(0.42, angle, 0);
-      return paint(blade, frond.scale(index % 2 ? 1 : 0.86), 0.2, [1, 1]);
-    }),
+    ...Array.from({ length: 10 }, (_, index) =>
+      createFrond(scene, new Vector3(2.6, 6.75, 0), (index / 10) * Math.PI * 2, index % 2 ? [-0.3, 0.3, 0.95] : [0.05, 0.62, 1.2], [0.62, 0.72, 0.4], 1.35, frond.scale(index % 2 ? 1 : 0.84)),
+    ).flat(),
+    ...[0.6, 2.4, 4.6].map((angle) => createCanopy(scene, 2.6 + Math.sin(angle) * 0.28, 6.45, Math.cos(angle) * 0.28, 0.2, 1.1, new Color3(0.5, 0.36, 0.2))),
+  ]);
+
+  const jungleLeaf = new Color3(0.18, 0.52, 0.22);
+  const jungle = mergePainted("jungle", [
+    ...trunk([[0, -0.4, 0, 1], [0.3, 2.8, -0.1, 0.62], [-0.2, 6, 0.2, 0.5], [0.2, 8, 0, 0.36]], new Color3(0.56, 0.47, 0.38)),
+    ...createRoots(scene, 7, 0.95, new Color3(0.56, 0.47, 0.38)),
+    createLimb(scene, new Vector3(0, 4.6, 0), new Vector3(3, 6.8, 1.2), 0.34, 0.16, BARK, 5),
+    createLimb(scene, new Vector3(0, 5, 0), new Vector3(-2.8, 7.4, -1.2), 0.34, 0.16, BARK, 5),
+    createCanopy(scene, 0.2, 9.4, 0, 4, 0.5, jungleLeaf.scale(1.15)),
+    createCanopy(scene, 3.1, 7.8, 1.4, 2.9, 0.5, jungleLeaf),
+    createCanopy(scene, -3, 8.2, -1.4, 3.1, 0.48, jungleLeaf.scale(0.9)),
+    createCanopy(scene, -0.8, 7.6, 2.9, 2.5, 0.5, jungleLeaf.scale(1.25)),
+    // Lianas.
+    ...[[2.6, 7, 2, 4.4], [-2.4, 7.4, -0.4, 3.6], [0.9, 7.6, -2.2, 5], [-1.6, 7, 2.4, 3]].map(([x, y, z, length]) =>
+      createLimb(scene, new Vector3(x, y, z), new Vector3(x + 0.2, y - length, z), 0.05, 0.03, jungleLeaf.scale(0.7), 4, [0, 0.6]),
+    ),
+  ]);
+
+  const broadLeaf = new Color3(0.36, 0.7, 0.26);
+  const banana = mergePainted("banana", [
+    createLimb(scene, new Vector3(0, -0.3, 0), new Vector3(0.05, 0.9, 0), 0.16, 0.11, new Color3(0.5, 0.58, 0.3), 6),
+    ...Array.from({ length: 8 }, (_, index) =>
+      createFrond(scene, new Vector3(0, 0.75, 0), (index / 8) * Math.PI * 2 + 0.3, index % 2 ? [-1.05, -0.45, 0.3] : [-0.7, -0.05, 0.75], [0.34, 0.58, 0.36], 0.72, broadLeaf.scale(0.84 + (index % 3) * 0.14)),
+    ).flat(),
   ]);
 
   const cap = MeshBuilder.CreateSphere("cap", { diameter: 3.4, segments: 6, slice: 0.5 }, scene);
@@ -386,6 +492,8 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
     blossom,
     pine,
     palm,
+    jungle,
+    banana,
     mushroom,
     bigFlower,
     bush,

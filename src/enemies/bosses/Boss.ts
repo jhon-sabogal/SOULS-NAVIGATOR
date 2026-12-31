@@ -9,7 +9,7 @@ import { HealthSystem } from "@/combat/HealthSystem";
 import type { Opponent, PlayerView } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
-import { randomBetween } from "@/core/MathUtils";
+import { damp, randomBetween } from "@/core/MathUtils";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { BossAI, isSpecial, scaleStep } from "./BossAI";
 import { BossEffects } from "./BossEffects";
@@ -72,6 +72,8 @@ const VANISH_SECONDS = 1.6;
 const SHADOW_DISTANCE = 3.8;
 const SHADOW_FADE_SECONDS = 0.14;
 const ACTIVE_DISTANCE = 110;
+/** Grados que puede girar la cabeza sin mover el cuerpo. */
+const MAX_GAZE = 100;
 /** Los especiales no salen nada más empezar el combate ni al cambiar de fase. */
 const FIRST_SPECIAL_DELAY = 8;
 
@@ -126,6 +128,8 @@ export class Boss implements Opponent {
   /** Golpes que lleva de la combinación en curso y cuántos le han parado. */
   private comboLength = 0;
   private comboParries = 0;
+  /** A quién sigue con la mirada. */
+  private watched: Vector3 | null = null;
   /** Acaba de correr tras el jugador para no cortar la combinación. */
   private hasChased = false;
   private repositionCount = 0;
@@ -366,6 +370,7 @@ export class Boss implements Opponent {
 
   private updateFight(dt: number, player: PlayerView): void {
     const playerPosition = player.isAlive ? player.position : null;
+    this.watched = playerPosition;
     this.ai.update(dt);
     this.vulnerableTime = Math.max(0, this.vulnerableTime - dt);
     this.stunTime = Math.max(0, this.stunTime - dt);
@@ -858,8 +863,22 @@ export class Boss implements Opponent {
 
   // --- Presentación ------------------------------------------------------------------------------
 
+  /** No aparta la vista del jugador, aunque el cuerpo siga otra dirección. */
+  private updateGaze(dt: number): void {
+    const { watched, rig } = this;
+    const isWatching = watched && this.currentMode === "fighting" && !this.isVulnerable && this.stunTime <= 0;
+    const { gaze } = rig;
+    gaze.weight += ((isWatching ? 1 : 0) - gaze.weight) * damp(10, dt);
+    if (!isWatching) return;
+    // En los golpes en giro, la cabeza se retrasa y vuelve a buscarlo, como la de una bailarina.
+    const angle = this.getAngleTo(watched) - rig.root.rotation.y;
+    const yaw = (Math.atan2(Math.sin(angle), Math.cos(angle)) * 180) / Math.PI;
+    gaze.yaw += (Math.max(-MAX_GAZE, Math.min(MAX_GAZE, yaw)) - gaze.yaw) * damp(16, dt);
+  }
+
   private present(dt: number): void {
     this.syncPosition();
+    this.updateGaze(dt);
     if (this.currentMode !== "defeated") {
       const gait = this.footing.measure(dt, !this.isWalking);
       this.animator.update(dt, this.getMotion(), gait);

@@ -1,6 +1,6 @@
 import { Color3, type Material, Mesh, Scene, Vector3, VertexData } from "@babylonjs/core";
 import type { HeightMap } from "./HeightMap";
-import { getPathDistance, getZoneAt, ISLAND, PATH_HALF_WIDTH, type SectorId } from "./IslandLayout";
+import { getPathDistance, getZoneAt, ISLAND, isOnIslet, PATH_HALF_WIDTH, type SectorId } from "./IslandLayout";
 import { hash2, noise2, smoothstep } from "./Noise";
 
 const CHUNKS_PER_SIDE = 8;
@@ -8,6 +8,9 @@ const CHUNKS_PER_SIDE = 8;
 const SAND = new Color3(0.86, 0.75, 0.56);
 const WET_SAND = new Color3(0.5, 0.6, 0.52);
 const DIRT = new Color3(0.72, 0.58, 0.4);
+/** Playas y caminos del islote, casi blancos. */
+const CORAL_SAND = new Color3(0.96, 0.88, 0.7);
+const PALE_GRAVEL = new Color3(0.84, 0.77, 0.63);
 const ROCK = new Color3(0.56, 0.5, 0.56);
 const WARM_ROCK = new Color3(0.72, 0.56, 0.48);
 const SNOW = new Color3(0.95, 0.97, 1);
@@ -18,7 +21,8 @@ const GRASS: Record<SectorId, Color3> = {
   plains: new Color3(0.46, 0.73, 0.25),
   farm: new Color3(0.6, 0.68, 0.26),
   valley: new Color3(0.2, 0.62, 0.32),
-  swiftArena: new Color3(0.3, 0.56, 0.42),
+  cloister: new Color3(0.3, 0.56, 0.42),
+  swiftArena: new Color3(0.4, 0.56, 0.26),
   ruins: new Color3(0.5, 0.7, 0.32),
   colossusArena: new Color3(0.6, 0.62, 0.36),
   mountain: new Color3(0.42, 0.66, 0.46),
@@ -128,16 +132,17 @@ function getFlatness(heights: HeightMap, column: number, row: number): number {
 /** Arena, hierba y caminos. */
 function getGroundColor({ x, y, z }: Vector3): Color3 {
   const patch = noise2(x * 0.05, z * 0.05);
+  const isTropical = isOnIslet(x, z);
 
   let color = GRASS[getZoneAt(x, z).id].clone();
   color = Color3.Lerp(color, new Color3(0.64, 0.74, 0.28), patch * 0.3);
   // Arriba la hierba se vuelve musgo frío y desaparece.
   color = Color3.Lerp(color, new Color3(0.45, 0.6, 0.5), smoothstep(30, 60, y));
-  color = Color3.Lerp(SAND, color, smoothstep(2.8, 5, y + patch * 1.2));
+  color = Color3.Lerp(isTropical ? CORAL_SAND : SAND, color, smoothstep(2.8, 5, y + patch * 1.2));
   color = Color3.Lerp(WET_SAND, color, smoothstep(-2, 0.4, y));
 
   const path = 1 - smoothstep(PATH_HALF_WIDTH - 1, PATH_HALF_WIDTH + 1.2, getPathDistance(x, z));
-  return y > 0.4 ? Color3.Lerp(color, DIRT, path * 0.85) : color;
+  return y > 0.4 ? Color3.Lerp(color, isTropical ? PALE_GRAVEL : DIRT, path * 0.85) : color;
 }
 
 /** La roca asoma donde el terreno se empina y la nieve cuaja donde es alto y llano. */

@@ -5,6 +5,7 @@ import type { HeightMap } from "./HeightMap";
 import { BRIDGES, GATE_SITE, getZone, SEA_STACKS, SHRINE_SITE, TEMPLE_SITE, THRONE_SITE } from "./IslandLayout";
 import { createRock, mergePainted, paint } from "./MeshPainter";
 import { createPaving, type PavingRing } from "./Paving";
+import { PrivateIsland } from "./PrivateIsland";
 import { DARK_STONE, MOSS, STONE, StructureBuilder, WOOD } from "./StructureBuilder";
 
 const SEA_ROCK = new Color3(0.6, 0.52, 0.55);
@@ -36,7 +37,7 @@ export class Structures {
     this.buildPlainsGate();
     this.buildFarmCircle();
     this.buildValleyRoots();
-    this.buildSwiftArena();
+    this.buildCloister();
     this.buildGiantTree();
     this.buildTemple();
     this.buildColossusArena();
@@ -45,6 +46,15 @@ export class Structures {
     this.buildNaturalArches();
     this.buildSeaStacks();
     this.buildFloatingRocks();
+    new PrivateIsland({
+      scene,
+      heights,
+      collision,
+      glow,
+      start: (x, z, yaw, y) => this.start(x, z, yaw, y),
+      finish: (builder, name) => this.finish(builder, name),
+      pave: (builder, rings, slabSize) => this.pave(builder, rings, slabSize),
+    });
   }
 
   public update(dt: number): void {
@@ -180,9 +190,9 @@ export class Structures {
     builder.add(paint(base, DARK_STONE.scale(0.62), 0)).add(slabs).blocker(0, 0, radius, PAVING_HEIGHT);
   }
 
-  /** Claustro en ruinas: centro despejado, columnas rotas alrededor y restos de una fachada al norte. */
-  private buildSwiftArena(): void {
-    const { x, z, height } = getZone("swiftArena");
+  /** Claustro en ruinas: patio despejado, columnas rotas alrededor y restos de una fachada al norte. */
+  private buildCloister(): void {
+    const { x, z, height } = getZone("cloister");
     const builder = this.start(x, z, 0, height);
     const pale = new Color3(0.74, 0.71, 0.68);
     const inlay = new Color3(0.55, 0.42, 0.62);
@@ -229,13 +239,13 @@ export class Structures {
       .block(-3, 9, -22.4, 5.4, 1.2, 1.7, { solid: false, tilt: 0.05 })
       .block(8.6, -0.3, -25, 4.6, 1.2, 1.5, { yaw: 0.6, tilt: 0.12 });
     this.buildFacade(builder);
-    // Restos caídos, siempre fuera del círculo de combate.
+    // Restos caídos, siempre fuera del patio.
     builder
       .block(-24.6, builder.getGround(-24.6, 6) - 0.3, 6, 1.6, 1.5, 6.4, { yaw: 0.35, tilt: 0.07 })
       .block(25, builder.getGround(25, -5) - 0.3, -5, 1.5, 1.5, 5.4, { yaw: -0.5, color: DARK_STONE })
       .rock(23.8, 9.5, new Vector3(1.6, 1.2, 1.5), { color: MOSS })
       .rock(-24.4, -6, new Vector3(1.8, 1.4, 1.4), { color: MOSS });
-    this.finish(builder, "swiftArena");
+    this.finish(builder, "cloister");
   }
 
   /** Lo que queda de un templo inmenso: dos torres, un arco apuntado y medio rosetón contra el cielo. */

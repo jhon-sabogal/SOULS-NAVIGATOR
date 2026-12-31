@@ -50,7 +50,7 @@ const STYLES: Record<ImpactKind, ImpactStyle> = {
   burn: { sparks: 12, speed: 3, size: 0.09, color: new Color4(1, 0.42, 0.08, 1), flashSize: 0, ringSize: 0 },
   lightning: { sparks: 45, speed: 8, size: 0.07, color: new Color4(0.75, 0.7, 1, 1), flashSize: 1.6, ringSize: 0 },
   heal: { sparks: 45, speed: 4, size: 0.09, color: new Color4(0.45, 1, 0.55, 1), flashSize: 2, ringSize: 2.6 },
-  ultimate: { sparks: 140, speed: 13, size: 0.13, color: new Color4(1, 0.82, 0.35, 1), flashSize: 4, ringSize: 10 },
+  ultimate: { sparks: 140, speed: 13, size: 0.13, color: new Color4(0.45, 1, 0.88, 1), flashSize: 2.6, ringSize: 0 },
 };
 
 const FLASH_SECONDS = 0.12;
@@ -120,6 +120,11 @@ export class VFXManager {
 
     if (style.flashSize > 0) this.startBurst(this.flash, position, style.flashSize, style.color);
     if (style.ringSize > 0) this.startBurst(this.ring, position, style.ringSize, style.color);
+  }
+
+  /** Un destello solo, sin chispas. */
+  public playFlash(position: Vector3, { r, g, b }: Color3, size: number): void {
+    this.startBurst(this.flash, position, size, new Color4(r, g, b, 1));
   }
 
   public playLightning(from: Vector3, to: Vector3): void {

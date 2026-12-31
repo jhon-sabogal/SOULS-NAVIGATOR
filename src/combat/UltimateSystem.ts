@@ -1,6 +1,9 @@
 import { GameConfig } from "@/core/GameConfig";
 
-/** Barra de la definitiva: se carga al infligir daño y al acertar parries, y se gasta entera. */
+/**
+ * Carga de la definitiva de un arma: sube al infligir daño con ella y al acertar parries, y se gasta
+ * entera. Cada arma tiene la suya.
+ */
 export class UltimateSystem {
   public readonly max = GameConfig.ultimate.maxCharge;
   private value = 0;
@@ -9,18 +12,23 @@ export class UltimateSystem {
     return this.value;
   }
 
+  /** De 0 a 1. */
+  public get chargeRatio(): number {
+    return this.value / this.max;
+  }
+
   public get isReady(): boolean {
     return this.value >= this.max;
   }
 
-  /** Devuelve true si con esta carga se acaba de llenar. */
-  public addDamage(damage: number): boolean {
-    return this.add(damage * GameConfig.ultimate.chargePerDamage);
+  /** `rhythm` es el factor del ritmo de combate. Devuelve true si se acaba de llenar. */
+  public addDamage(damage: number, rhythm: number): boolean {
+    return this.add(damage * GameConfig.ultimate.chargePerDamage * rhythm);
   }
 
-  /** Devuelve true si con esta carga se acaba de llenar. */
-  public addParry(): boolean {
-    return this.add(GameConfig.ultimate.chargePerParry);
+  /** `rhythm` es el factor del ritmo de combate. Devuelve true si se acaba de llenar. */
+  public addParry(rhythm: number): boolean {
+    return this.add(GameConfig.ultimate.chargePerParry * rhythm);
   }
 
   /** Gasta la barra; devuelve false si aún no estaba llena. */

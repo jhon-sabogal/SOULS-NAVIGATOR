@@ -4,7 +4,9 @@ import type { Weapon, WeaponAttacks, WeaponStats } from "./Weapon";
 export class Greatsword implements Weapon {
   public readonly type = "greatsword" as const;
   public readonly name = "Espada pesada";
+  public readonly category = "Arma pesada · Fuerza";
   public readonly ultimateName = "Juicio de piedra";
+  public readonly ultimateDescription = "Un golpe al suelo que daña y aturde a todos los que estén cerca";
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1,

@@ -1,45 +1,39 @@
-import {
-  Color3,
-  Mesh,
-  MeshBuilder,
-  Scene,
-  ShadowGenerator,
-  StandardMaterial,
-  TransformNode,
-  Vector3,
-} from "@babylonjs/core";
-import { FighterAnimator } from "@/combat/FighterAnimator";
-import { createPlayerWeaponModels } from "@/combat/WeaponModels";
+import { Mesh, type Scene, type ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import { Footing } from "@/characters/Footing";
 import { GameConfig } from "@/core/GameConfig";
-import type { WeaponType } from "@/types";
 import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
+import { PlayerAnimator } from "./PlayerAnimator";
 import { PlayerCombat } from "./PlayerCombat";
 import { PlayerMovement, type MovementInput } from "./PlayerMovement";
 import { PlayerStats } from "./PlayerStats";
-import { WEAPON_ORDER } from "./PlayerWeapons";
-
-const HIT_GLOW = new Color3(0.7, 0.1, 0.1);
 
 export interface PlayerInput extends Pick<MovementInput, "direction" | "isRunning" | "faceTarget"> {
+  /** En combate correr gasta stamina; explorando, no. */
+  isInCombat: boolean;
+  /** Está sentado en un punto de descanso. */
+  isResting: boolean;
   /** Hacia dónde mira la cámara: ahí se lanzan los hechizos si no hay objetivo fijado. */
   aimDirection: Vector3;
 }
 
-/**
- * Jugador: colisionador invisible con origen en los pies y un modelo provisional que rota sobre él.
- */
+/** Jugador: un nodo con origen en los pies y, colgado de él, el modelo que gira y se anima. */
 export class Player implements CharacterBody {
   public readonly radius = GameConfig.player.radius;
   public readonly height = GameConfig.player.height;
   public readonly movement: PlayerMovement;
   public readonly stats = new PlayerStats();
   public readonly combat = new PlayerCombat(this.stats);
-  private readonly collider: Mesh;
+  /** Nodo con origen en los pies del que cuelga todo el personaje. */
+  public readonly body: Mesh;
+  /** Un pie acaba de apoyarse; `effort` va de 0 (paso suave) a 1 (carrera). */
+  public onFootstep: (position: Vector3, effort: number) => void = () => {};
+  /** Ha caído de cierta altura; `power`, de 0 a 1, es la fuerza del golpe. */
+  public onLanding: (position: Vector3, power: number) => void = () => {};
   private readonly model: TransformNode;
-  private readonly animator: FighterAnimator;
-  private readonly weaponModels: Record<WeaponType, TransformNode>;
-  private readonly bodyMaterial: StandardMaterial;
+  private readonly footing: Footing;
+  private readonly animator: PlayerAnimator;
   private hitFlashTime = 0;
+  private speed = 0;
 
   constructor(
     scene: Scene,
@@ -47,37 +41,26 @@ export class Player implements CharacterBody {
     collision: CollisionWorld,
     spawnPoint: Vector3,
   ) {
-    const { height, radius } = GameConfig.player;
-
-    this.collider = new Mesh("playerCollider", scene);
-    this.collider.position.copyFrom(spawnPoint);
-
-    this.bodyMaterial = new StandardMaterial("playerBodyMat", scene);
-    this.bodyMaterial.diffuseColor = new Color3(0.27, 0.45, 0.62);
-    this.bodyMaterial.specularColor = new Color3(0.15, 0.15, 0.18);
-
+    this.body = new Mesh("playerCollider", scene);
+    this.body.position.copyFrom(spawnPoint);
     this.model = new TransformNode("playerModel", scene);
-    this.model.parent = this.collider;
-    this.animator = new FighterAnimator("player", scene, this.model, {
-      feetY: 0,
-      bodyHeight: height,
-      bodyRadius: radius,
-      weaponHeight: height * 0.6,
-    });
-    this.weaponModels = createPlayerWeaponModels(
+    this.model.parent = this.body;
+    this.footing = new Footing(collision, this.position, () => this.facing);
+    this.animator = new PlayerAnimator(
       scene,
       shadowGenerator,
-      this.animator.weaponMount,
+      this.model,
+      () => this.onFootstep(this.position, Math.min(1, this.speed / GameConfig.player.runSpeed)),
+      (airTime) => this.onLanding(this.position, Math.min(1, airTime)),
+      (x, z) => (this.movement.isGrounded ? this.footing.getGround(x, z) : 0),
     );
-    this.showActiveWeapon();
-    this.createPlaceholderBody(scene, shadowGenerator, this.animator.root);
     this.movement = new PlayerMovement(this, this.model, collision, spawnPoint);
     collision.addBody(this);
   }
 
   /** Posición de los pies. */
   public get position(): Vector3 {
-    return this.collider.position;
+    return this.body.position;
   }
 
   public get isSolid(): boolean {
@@ -89,30 +72,39 @@ export class Player implements CharacterBody {
     return this.model.rotation.y;
   }
 
+  /** Punta del arma, de donde sale la magia. */
+  public get weaponTip(): Vector3 {
+    return this.animator.weaponTip;
+  }
+
+  /** Compila los shaders por adelantado. */
+  public prepare(): Promise<void> {
+    return this.animator.prepare();
+  }
+
   public update(dt: number, input: PlayerInput): void {
     const { combat } = this;
     combat.update(dt, input.direction, this.facing);
-    if (combat.weapons.justSwitched) this.showActiveWeapon();
     const isRolling = combat.dodge.kind === "roll";
+    const isRunning = this.tryRun(dt, input);
     this.movement.update(dt, {
       // Al rodar se mira hacia donde se rueda, aunque haya un objetivo fijado.
       direction: isRolling ? combat.dodge.direction : input.direction,
       faceTarget: isRolling ? null : this.getFaceTarget(input),
-      isRunning: input.isRunning && !combat.isBusy,
+      isRunning,
       speedMultiplier: combat.speedMultiplier,
       canTurn: combat.canTurn,
       forcedVelocity: combat.getForcedVelocity(this.facing),
     });
-    this.animator.update(dt, {
-      attack: combat.attack,
-      parryPhase: combat.parry.phase,
-      isStaggered: combat.isStaggered,
-      dodge: combat.dodge,
-    });
+    if (dt > 0) this.animate(dt, input);
 
     this.hitFlashTime = Math.max(0, this.hitFlashTime - dt);
-    if (this.hitFlashTime > 0) this.bodyMaterial.emissiveColor.copyFrom(HIT_GLOW);
-    else this.bodyMaterial.emissiveColor.set(0, 0, 0);
+    this.animator.setHurt(this.hitFlashTime > 0);
+  }
+
+  /** Postura tranquila para el retrato del menú, con el mundo en pausa. */
+  public pose(dt: number): void {
+    this.animator.updatePortrait(dt);
   }
 
   public onParrySuccess(): void {
@@ -123,15 +115,18 @@ export class Player implements CharacterBody {
   public onHit(): void {
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
     this.combat.stagger();
-    this.animator.playFlinch();
-    // Caído de lado como muerte provisional, hasta tener animación.
-    if (this.stats.health.isDead) this.model.rotation.x = -Math.PI / 2;
+    if (this.stats.health.isDead) this.animator.playDeath();
+    else this.animator.playStagger();
   }
 
   /** Recupera vida, stamina, pociones y enfriamientos; la definitiva se conserva. */
   public rest(): void {
     this.stats.reset();
     this.combat.rest();
+  }
+
+  public setVisible(isVisible: boolean): void {
+    this.body.setEnabled(isVisible);
   }
 
   /** Reaparecerá aquí al morir. */
@@ -143,49 +138,36 @@ export class Player implements CharacterBody {
     this.stats.reset();
     this.combat.reset();
     this.movement.respawn();
+    this.footing.reset();
     this.animator.reset();
-    this.model.rotation.x = 0;
+  }
+
+  private animate(dt: number, { isInCombat, isResting }: PlayerInput): void {
+    const gait = this.footing.measure(dt, false);
+    this.speed = Math.hypot(gait.forward, gait.sideways);
+    this.animator.update(
+      dt,
+      {
+        combat: this.combat,
+        isGrounded: this.movement.isGrounded,
+        isDead: this.stats.health.isDead,
+        isInCombat,
+        isResting,
+      },
+      gait,
+    );
+  }
+
+  /** Agotado no se puede correr hasta recuperar parte de la stamina. */
+  private tryRun(dt: number, { isRunning, isInCombat, direction }: PlayerInput): boolean {
+    const { stamina } = this.stats;
+    if (!isRunning || this.combat.isBusy || stamina.isExhausted) return false;
+    if (isInCombat && direction.lengthSquared() > 0) stamina.drain(GameConfig.player.staminaRunCost * dt);
+    return true;
   }
 
   private getFaceTarget({ faceTarget, aimDirection }: PlayerInput): Vector3 | null {
     if (faceTarget || !this.combat.isAiming) return faceTarget;
     return this.position.add(aimDirection);
-  }
-
-  private showActiveWeapon(): void {
-    for (const type of WEAPON_ORDER) {
-      this.weaponModels[type].setEnabled(type === this.combat.weapons.active.type);
-    }
-  }
-
-  private createPlaceholderBody(
-    scene: Scene,
-    shadowGenerator: ShadowGenerator,
-    parent: TransformNode,
-  ): void {
-    const { height, radius } = GameConfig.player;
-    const visorMaterial = new StandardMaterial("playerVisorMat", scene);
-    visorMaterial.diffuseColor = new Color3(0.95, 0.8, 0.45);
-    visorMaterial.emissiveColor = new Color3(0.35, 0.27, 0.1);
-
-    const body = MeshBuilder.CreateCapsule("playerBody", { height, radius, tessellation: 16 }, scene);
-    body.position.y = height / 2;
-    body.material = this.bodyMaterial;
-
-    // El visor marca hacia dónde mira el personaje (+Z local).
-    const visor = MeshBuilder.CreateBox(
-      "playerVisor",
-      { width: radius * 1.2, height: 0.16, depth: 0.25 },
-      scene,
-    );
-    visor.position.set(0, height * 0.82, radius * 0.85);
-    visor.material = visorMaterial;
-
-    for (const mesh of [body, visor]) {
-      mesh.parent = parent;
-      mesh.isPickable = false;
-      mesh.receiveShadows = true;
-      shadowGenerator.addShadowCaster(mesh, false);
-    }
   }
 }

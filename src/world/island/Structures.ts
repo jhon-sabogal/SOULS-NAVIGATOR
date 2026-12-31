@@ -1,7 +1,8 @@
 import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { CollisionWorld } from "../CollisionWorld";
+import type { Fire } from "../environment/Fires";
 import type { HeightMap } from "./HeightMap";
-import { SEA_STACKS, type SectorId, ZONES } from "./IslandLayout";
+import { BRIDGES, GATE_SITE, getZone, SEA_STACKS, SHRINE_SITE, TEMPLE_SITE, THRONE_SITE } from "./IslandLayout";
 import { createRock, mergePainted, paint } from "./MeshPainter";
 import { createPaving, type PavingRing } from "./Paving";
 import { DARK_STONE, MOSS, STONE, StructureBuilder, WOOD } from "./StructureBuilder";
@@ -15,6 +16,8 @@ const PAVING_HEIGHT = 0.12;
 /** Ruinas, formaciones gigantes, puentes y las arenas de los jefes. */
 export class Structures {
   public readonly shadowCasters: Mesh[] = [];
+  /** Runas y cristales, que también dan luz. */
+  public readonly crystals: Fire[] = [];
   private readonly floating: { mesh: Mesh; height: number; phase: number }[] = [];
   private time = 0;
 
@@ -22,7 +25,10 @@ export class Structures {
     private readonly scene: Scene,
     private readonly heights: HeightMap,
     private readonly collision: CollisionWorld,
+    /** Sillares de las ruinas. */
     private readonly material: StandardMaterial,
+    /** Formaciones naturales. */
+    private readonly rock: StandardMaterial,
     /** Material de las piezas que brillan. */
     private readonly glow: StandardMaterial,
   ) {
@@ -53,12 +59,6 @@ export class Structures {
     return new StructureBuilder(this.scene, this.collision, this.heights, { x, y, z, yaw });
   }
 
-  private getZone(id: SectorId): (typeof ZONES)[number] {
-    const zone = ZONES.find((candidate) => candidate.id === id);
-    if (!zone) throw new Error(`Falta la zona "${id}".`);
-    return zone;
-  }
-
   private finish(builder: StructureBuilder, name: string): void {
     this.shadowCasters.push(builder.finish(name, this.material));
   }
@@ -69,6 +69,7 @@ export class Structures {
       const mesh = MeshBuilder.CreatePolyhedron("rune", { type: 1, size }, this.scene);
       mesh.scaling.y = 1.6;
       mesh.position.copyFrom(position);
+      this.crystals.push({ position, color, size, isCrystal: true });
       return paint(mesh, color, 0);
     });
     const mesh = mergePainted(name, parts);
@@ -105,7 +106,7 @@ export class Structures {
 
   /** Puerta colosal que recibe al jugador al dejar la playa. */
   private buildPlainsGate(): void {
-    const builder = this.start(5, -122, 0.08);
+    const builder = this.start(GATE_SITE.x, GATE_SITE.z, GATE_SITE.yaw, GATE_SITE.y);
     for (const side of [-1, 1]) {
       builder
         .block(side * 7.2, -1.5, 0, 4.6, 3, 5, { color: DARK_STONE })
@@ -121,7 +122,7 @@ export class Structures {
   }
 
   private buildFarmCircle(): void {
-    const { x, z, radius } = this.getZone("farm");
+    const { x, z, radius } = getZone("farm");
     const builder = this.start(x, z);
     const runes: Vector3[] = [];
     for (let i = 0; i < 14; i++) {
@@ -145,7 +146,7 @@ export class Structures {
 
   /** Raíces colosales que cruzan sobre el valle. */
   private buildValleyRoots(): void {
-    const { x, z } = this.getZone("valley");
+    const { x, z } = getZone("valley");
     const builder = this.start(x, z);
     const roots: [number, number, number, number, number][] = [
       [-24, -9, 23, -17, 9],
@@ -181,9 +182,9 @@ export class Structures {
 
   /** Claustro en ruinas: centro despejado, columnas rotas alrededor y restos de una fachada al norte. */
   private buildSwiftArena(): void {
-    const { x, z, height } = this.getZone("swiftArena");
+    const { x, z, height } = getZone("swiftArena");
     const builder = this.start(x, z, 0, height);
-    const pale = new Color3(0.72, 0.69, 0.7);
+    const pale = new Color3(0.74, 0.71, 0.68);
     const inlay = new Color3(0.55, 0.42, 0.62);
     this.pave(
       builder,
@@ -201,7 +202,6 @@ export class Structures {
       ],
       2.7,
     );
-    const runes: Vector3[] = [];
     // Fracción que sigue en pie de cada columna; 0 es la entrada, por el sur.
     const standing = [1, 1, 0.55, 1, 1, 1, 0.35, 1, 1, 0.7, 0.28, 0, 0, 0.45, 1, 1];
     const reach = 21.4;
@@ -220,10 +220,6 @@ export class Structures {
           solid: false,
         });
       }
-      if (i % 3 === 0) {
-        const world = builder.toWorld(Math.cos(angle) * (reach + 1.4), Math.sin(angle) * (reach + 1.4));
-        runes.push(new Vector3(world.x, height + 1, world.z));
-      }
     });
     // Portada del sur, por donde llega el camino.
     for (const side of [-1, 1]) {
@@ -240,7 +236,6 @@ export class Structures {
       .rock(23.8, 9.5, new Vector3(1.6, 1.2, 1.5), { color: MOSS })
       .rock(-24.4, -6, new Vector3(1.8, 1.4, 1.4), { color: MOSS });
     this.finish(builder, "swiftArena");
-    this.addRunes("swiftRunes", runes, new Color3(0.8, 0.36, 1), 0.3);
   }
 
   /** Lo que queda de un templo inmenso: dos torres, un arco apuntado y medio rosetón contra el cielo. */
@@ -319,9 +314,8 @@ export class Structures {
 
   /** Templo parcialmente destruido sobre una plataforma. */
   private buildTemple(): void {
-    const { x, z, height } = this.getZone("ruins");
-    // La fachada mira al camino, que llega desde el suroeste.
-    const builder = this.start(x + 3, z + 3, 0.92, height);
+    const { x, y: height, z, yaw } = TEMPLE_SITE;
+    const builder = this.start(x, z, yaw, height);
     builder.block(0, -1, 3, 24, 2.2, 25, { color: STONE.scale(0.95) }).stairs(0, 0, -11.7, 11, 4);
     const intact = [1, 0.45, 1, 1, 0.7];
     for (let i = 0; i < 5; i++) {
@@ -355,7 +349,7 @@ export class Structures {
 
   /** Plaza monumental sobre el acantilado: el centro es llano y todo lo demás queda en el borde. */
   private buildColossusArena(): void {
-    const { x, z, radius, height } = this.getZone("colossusArena");
+    const { x, z, radius, height } = getZone("colossusArena");
     const builder = this.start(x, z, 0, height);
     const warm = new Color3(0.7, 0.64, 0.58);
     const seal = new Color3(0.52, 0.36, 0.3);
@@ -373,10 +367,7 @@ export class Structures {
       ],
       4.4,
     );
-    // El trono mira a la entrada desde el borde del acantilado.
-    const throneYaw = Math.PI * 0.2;
-    const throneAngle = Math.PI / 2 - throneYaw;
-    const runes: Vector3[] = [];
+    const throneAngle = Math.atan2(THRONE_SITE.z - z, THRONE_SITE.x - x);
     for (let i = 0; i < 12; i++) {
       const angle = (i / 12) * Math.PI * 2;
       // Entrada por el suroeste.
@@ -384,15 +375,8 @@ export class Structures {
       const px = Math.cos(angle) * (radius - 1.5);
       const pz = Math.sin(angle) * (radius - 1.5);
       builder.column(px, -0.5, pz, 1.9, 17, i % 4 === 1 ? 0.35 : i % 5 === 2 ? 0.62 : 1);
-      if (i % 2 === 0) runes.push(new Vector3(x + px * 0.91, height + 1.2, z + pz * 0.91));
     }
-    const throneReach = 32;
-    const throne = this.start(
-      x + Math.sin(throneYaw) * throneReach,
-      z + Math.cos(throneYaw) * throneReach,
-      throneYaw + Math.PI,
-      height,
-    );
+    const throne = this.start(THRONE_SITE.x, THRONE_SITE.z, THRONE_SITE.yaw, THRONE_SITE.y);
     throne
       // Cimientos hondos: el borde del acantilado ya cae por detrás.
       .block(0, -16, 0, 13, 17, 9, { color: DARK_STONE })
@@ -403,13 +387,12 @@ export class Structures {
       .block(0, 18, -4, 5, 2.4, 2, { color: MOSS, solid: false });
     this.finish(builder, "colossusArena");
     this.finish(throne, "throne");
-    this.addRunes("colossusRunes", runes, new Color3(1, 0.42, 0.2), 0.5);
   }
 
   /** Santuario junto a la gran montaña, sobre una escalinata. */
   private buildMountainShrine(): void {
-    const { x, z, height } = this.getZone("mountain");
-    const builder = this.start(x + 4, z + 6, 0.35, height);
+    const { x, y: height, z, yaw } = SHRINE_SITE;
+    const builder = this.start(x, z, yaw, height);
     builder
       .stairs(0, 0, -7.6, 8, 10)
       .block(0, -1, 3.1, 14, 4, 10.4, { color: STONE.scale(0.95) });
@@ -426,12 +409,7 @@ export class Structures {
   }
 
   private buildBridges(): void {
-    const bridges: [number, number, number, number, string][] = [
-      // x, z, orientación, longitud
-      [-51.5, -38.2, -0.91, 17, "southBridge"],
-      [-48, 4, -1.63, 17, "northBridge"],
-    ];
-    for (const [x, z, yaw, length, name] of bridges) {
+    for (const { name, x, z, yaw, length } of BRIDGES) {
       const builder = this.start(x, z, yaw, 0);
       // El tablero enlaza la altura real de las dos orillas.
       const near = builder.getGround(0, -length / 2);
@@ -469,7 +447,7 @@ export class Structures {
     ];
     for (const [x, z, yaw, radius, thickness, color, name] of arches) {
       const builder = this.start(x, z, yaw, Math.max(-3, this.heights.getHeight(x, z)) - 1);
-      this.finish(builder.arch(radius, thickness, color, 1.1), name);
+      this.shadowCasters.push(builder.arch(radius, thickness, color, 1.1).finish(name, this.rock));
     }
   }
 
@@ -488,7 +466,7 @@ export class Structures {
       top.position.set(x, height * 0.72, z);
       builder.add(main).add(shoulder).add(top);
     }
-    builder.finish("seaStacks", this.material);
+    builder.finish("seaStacks", this.rock);
   }
 
   /** Islotes flotantes junto al pico principal. */
@@ -506,7 +484,7 @@ export class Structures {
       lawn.scaling.set(size * 0.95, size * 0.3, size * 0.95);
       lawn.position.y = size * 0.62;
       const mesh = mergePainted(`floatingRock${index}`, [body, lawn]);
-      mesh.material = this.material;
+      mesh.material = this.rock;
       mesh.position.set(x, y, z);
       this.floating.push({ mesh, height: y, phase: index * 1.7 });
     });

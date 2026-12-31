@@ -6,7 +6,9 @@ import type { Weapon, WeaponAttacks, WeaponStats } from "./Weapon";
 export class Wand implements Weapon {
   public readonly type = "wand" as const;
   public readonly name = "Varita mágica";
+  public readonly category = "Catalizador de madera · Magia";
   public readonly ultimateName = "Tormenta arcana";
+  public readonly ultimateDescription = "Una ráfaga de proyectiles que persiguen al enemigo";
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1,

@@ -4,7 +4,7 @@ import type { EnemyOrbs } from "@/enemies/EnemyOrbs";
 import type { ProjectileSystem } from "@/magic/ProjectileSystem";
 import { SpellCaster } from "@/magic/SpellCaster";
 import type { Player } from "@/player/Player";
-import type { AttackRunner } from "./AttackRunner";
+import type { WeaponType } from "@/types";
 import type { AttackDefinition } from "./AttackTypes";
 import type { CombatEvent, CombatEventType } from "./CombatEvents";
 import { DamageSystem } from "./DamageSystem";
@@ -46,13 +46,19 @@ export class CombatSystem {
     this.spellCaster.update(dt);
     for (const enemy of this.enemies) {
       if (enemy.health.isDead) continue;
-      this.announceAttack(enemy.attack, enemy.position, enemy);
+      this.announceUnparryable(enemy);
       this.applyBurn(enemy, dt);
       this.resolvePlayerAttack(enemy);
       this.launchOrb(enemy);
       this.resolveEnemyAttack(enemy);
     }
     this.updateOrbs(dt);
+    this.player.combat.hasTargetNearby = this.enemies.some(
+      ({ health, body, position }) =>
+        !health.isDead &&
+        body.isEnabled() &&
+        Vector3.Distance(position, this.player.position) <= GameConfig.ultimate.maxEnemyDistance,
+    );
   }
 
   /** Retira los proyectiles en vuelo. */
@@ -65,7 +71,7 @@ export class CombatSystem {
     const { current, newHits } = enemy.attack;
     if (!current?.orbSpeed || newHits === 0) return;
     const position = this.orbs.launch(enemy, current, this.player.position);
-    this.onEvent({ type: "spellCast", position, isHeavy: false, spell: "projectile" });
+    this.onEvent({ type: "spellCast", position, isHeavy: false, spell: "projectile", enemy });
   }
 
   private updateOrbs(dt: number): void {
@@ -78,10 +84,16 @@ export class CombatSystem {
   }
 
   private announcePlayerActions(): void {
-    const { attack, dodge, weapons, lastRefusal } = this.player.combat;
-    this.announceAttack(attack, this.player.position);
+    const { attack, dodge, parry, weapons, lastRefusal } = this.player.combat;
+    if (attack.newHits > 0 && attack.current && isMelee(attack.current)) {
+      const { kind, hitCount } = attack.current;
+      // Las ráfagas suenan como golpes ligeros, uno por estocada.
+      const isHeavy = kind !== "light" && !hitCount;
+      this.emitAtPlayer("swing", { isHeavy, attack: attack.current, weapon: weapons.active.type });
+    }
     if (dodge.justStarted) this.emitAtPlayer("dodge");
-    if (weapons.justSwitched) this.emitAtPlayer("weaponSwitch");
+    if (parry.justStarted) this.emitAtPlayer("parryStart");
+    if (weapons.justSwitched) this.emitAtPlayer("weaponSwitch", { weapon: weapons.active.type });
     if (lastRefusal) this.emitAtPlayer("actionRefused", { refusal: lastRefusal });
     if (attack.current?.kind !== "ultimate") return;
     if (attack.justStarted) this.emitAtPlayer("ultimateStart", { isHeavy: true });
@@ -95,17 +107,10 @@ export class CombatSystem {
     this.onEvent({ type, position, isHeavy: false, ...extra });
   }
 
-  private announceAttack(runner: AttackRunner, position: Vector3, enemy?: Opponent): void {
-    const attack = runner.current;
-    if (!attack) return;
-    const event = { position: position.clone(), isHeavy: attack.kind !== "light", enemy };
-    if (runner.justStarted && !attack.isParryable) {
-      this.onEvent({ ...event, type: "unparryableWarning" });
-    }
-    if (runner.newHits > 0 && isMelee(attack)) {
-      // Las ráfagas suenan como golpes ligeros, uno por estocada.
-      this.onEvent({ ...event, isHeavy: event.isHeavy && !attack.hitCount, type: "swing" });
-    }
+  private announceUnparryable(enemy: Opponent): void {
+    const { justStarted, current } = enemy.attack;
+    if (!justStarted || current?.isParryable !== false) return;
+    this.onEvent({ type: "unparryableWarning", position: enemy.position.clone(), isHeavy: true, enemy });
   }
 
   private castSpells(): void {
@@ -128,7 +133,7 @@ export class CombatSystem {
     const amount = enemy.burn.update(dt);
     if (amount <= 0 || enemy.isProtected) return;
     const position = enemy.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
-    this.dealDamage(enemy, amount, 1, true);
+    this.dealDamage(enemy, amount, 1, "wand", true);
     this.onEvent({ type: "burnTick", position, isHeavy: false, spell: "fire", enemy });
     if (enemy.health.isDead) {
       this.onEvent({ type: "enemyDied", position, isHeavy: false, enemy });
@@ -175,41 +180,56 @@ export class CombatSystem {
     position: Vector3,
   ): void => {
     const isCritical = enemy.isVulnerable;
+    // Un hechizo en vuelo sigue siendo de la varita aunque ya se lleve otra arma.
+    const weapon = attack.spell ? "wand" : this.player.combat.weapons.active.type;
     const event = {
       position,
       isHeavy: attack.kind !== "light" && !attack.hitCount,
       spell: attack.spell,
       enemy,
-    };
+      attack,
+      weapon,
+    } as const;
     if (enemy.isProtected) {
       this.onEvent({ ...event, type: "enemyProtected" });
       return;
     }
+    // Si no, una definitiva cargaría buena parte de la siguiente.
+    const isCharging = attack.kind !== "ultimate";
+    if (isCharging) this.player.combat.rhythm.register();
     this.dealDamage(
       enemy,
       attack.damage,
       isCritical ? GameConfig.combat.vulnerableDamageMultiplier : 1,
-      // Si no, una definitiva cargaría buena parte de la siguiente.
-      attack.kind !== "ultimate",
+      weapon,
+      isCharging,
     );
     if (attack.stunSeconds && !enemy.health.isDead) enemy.stun(attack.stunSeconds);
     this.onEvent({ ...event, type: isCritical ? "enemyCriticalHit" : "enemyHit" });
     if (enemy.health.isDead) this.onEvent({ ...event, type: "enemyDied" });
   };
 
+  /** `weapon` es la que hace el daño: cuenta su atributo y se carga su definitiva. */
   private dealDamage(
     enemy: Opponent,
     amount: number,
     multiplier: number,
+    weapon: WeaponType,
     chargesUltimate: boolean,
   ): void {
+    const { stats, combat } = this.player;
     const before = enemy.health.current;
-    this.damage.apply(enemy.health, { amount, multiplier, isParryable: true, sourceId: "player" });
+    this.damage.apply(enemy.health, {
+      amount,
+      multiplier: multiplier * stats.derived.power[weapon],
+      isParryable: true,
+      sourceId: "player",
+    });
     enemy.onHit();
     // Cuenta la vida quitada de verdad, no lo que sobre del golpe final.
     const dealt = before - enemy.health.current;
-    if (chargesUltimate && this.player.combat.ultimate.addDamage(dealt)) {
-      this.emitAtPlayer("ultimateReady");
+    if (chargesUltimate && combat.ultimates[weapon].addDamage(dealt, combat.rhythm.multiplier)) {
+      this.emitAtPlayer("ultimateReady", { weapon });
     }
   }
 
@@ -247,25 +267,30 @@ export class CombatSystem {
   /** Un golpe u orbe alcanza al jugador, que quizá lo desvíe. */
   private resolveEnemyHit(enemy: Opponent, attack: AttackDefinition, position: Vector3): void {
     const { player } = this;
-    const { parry, weapons, ultimate } = player.combat;
+    const { parry, weapons, ultimate, rhythm } = player.combat;
     const triedParry = parry.isBusy;
     const result = parry.resolve(attack.isParryable);
     const event = { position, isHeavy: attack.kind !== "light", enemy };
     const hit = { amount: attack.damage, isParryable: attack.isParryable, sourceId: enemy.id };
+    const multiplier = 1 - player.stats.derived.damageReduction;
 
     if (result === "success") {
       enemy.becomeVulnerable();
       player.onParrySuccess();
       this.damage.apply(player.stats.health, {
         ...hit,
-        multiplier: weapons.active.stats.parryDamageLeakRatio,
+        multiplier: multiplier * weapons.active.stats.parryDamageLeakRatio,
       });
+      rhythm.register();
       this.onEvent({ ...event, type: "parrySuccess" });
-      if (ultimate.addParry()) this.emitAtPlayer("ultimateReady");
+      if (ultimate.addParry(rhythm.multiplier)) {
+        this.emitAtPlayer("ultimateReady", { weapon: weapons.active.type });
+      }
       // La varita deja pasar daño: el parry podría ser mortal.
       if (player.stats.health.isDead) player.onHit();
     } else {
-      this.damage.apply(player.stats.health, hit);
+      this.damage.apply(player.stats.health, { ...hit, multiplier });
+      rhythm.break();
       player.onHit();
       if (result === "unparryable") this.onEvent({ ...event, type: "unparryableHit" });
       else this.onEvent({ ...event, type: triedParry ? "parryFailed" : "playerHit" });

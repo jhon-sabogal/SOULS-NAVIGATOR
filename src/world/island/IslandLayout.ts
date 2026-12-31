@@ -169,6 +169,31 @@ export const SEA_STACKS: readonly (readonly [number, number, number, number])[] 
   [310, -290, 30, 88],
 ];
 
+/** Origen y orientación (en radianes) de una estructura; `y` es la altura de su suelo. */
+export interface Site {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+export const GATE_SITE: Site = { x: 5, y: 6.5, z: -122, yaw: 0.08 };
+/** La fachada mira al camino, que llega desde el suroeste. */
+export const TEMPLE_SITE: Site = { x: 117, y: 15, z: -11, yaw: 0.92 };
+export const SHRINE_SITE: Site = { x: 50, y: 42, z: 86, yaw: 0.35 };
+/** El trono mira a la entrada desde el borde del acantilado. */
+export const THRONE_SITE: Site = {
+  x: 152 + Math.sin(Math.PI * 0.2) * 32,
+  y: 22,
+  z: 66 + Math.cos(Math.PI * 0.2) * 32,
+  yaw: Math.PI * 1.2,
+};
+
+export const BRIDGES: readonly { name: string; x: number; z: number; yaw: number; length: number }[] = [
+  { name: "southBridge", x: -51.5, z: -38.2, yaw: -0.91, length: 17 },
+  { name: "northBridge", x: -48, z: 4, yaw: -1.63, length: 17 },
+];
+
 export interface CheckpointSite {
   id: string;
   name: string;
@@ -216,6 +241,12 @@ export function projectOnPath(
 /** Distancia al camino más cercano. */
 export function getPathDistance(x: number, z: number): number {
   return PATHS.reduce((best, path) => Math.min(best, projectOnPath(path, x, z).distance), Infinity);
+}
+
+export function getZone(id: SectorId): Zone {
+  const zone = ZONES.find((candidate) => candidate.id === id);
+  if (!zone) throw new Error(`Falta la zona "${id}".`);
+  return zone;
 }
 
 /** Zona en cuya explanada, o justo a su lado, está un punto; null entre zonas. */

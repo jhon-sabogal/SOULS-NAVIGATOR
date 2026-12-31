@@ -1,26 +1,32 @@
 import {
+  type BaseTexture,
   Color3,
+  Color4,
   Constants,
   DynamicTexture,
   Mesh,
   MeshBuilder,
   ParticleSystem,
+  RawTexture,
   Scene,
+  ShaderMaterial,
   StandardMaterial,
   Texture,
   Vector3,
-  VertexBuffer,
   VertexData,
-  Color4,
 } from "@babylonjs/core";
+import type { Mood } from "../environment/Mood";
 import type { HeightMap } from "./HeightMap";
 import { ISLAND, RIVER, RIVER_HALF_WIDTH, SEA_STACKS } from "./IslandLayout";
-import { fbm, smoothstep } from "./Noise";
+import { fbm } from "./Noise";
+import { WATER_FRAGMENT, WATER_VERTEX } from "./WaterShader";
 
-const SHORE = new Color3(0.42, 0.93, 0.87);
-const SHALLOW = new Color3(0.1, 0.7, 0.78);
-const DEEP = new Color3(0.04, 0.27, 0.52);
+/** Lado del mar cercano, que tiene oleaje; más allá solo hay un anillo liso hasta el horizonte. */
+const NEAR_SIZE = ISLAND.size + 160;
 const FAR_RADIUS = 1500;
+const DEPTH_MAP_SIZE = 512;
+/** Profundidad en metros que equivale a 1 en el mapa. */
+const DEPTH_RANGE = 16;
 
 interface Cascade {
   /** Arranque y dirección de caída. */
@@ -42,23 +48,26 @@ const CASCADES: readonly Cascade[] = [
 
 /** Océano, río y cascadas. */
 export class Water {
-  private readonly surfaceTexture: DynamicTexture;
+  private readonly materials: readonly ShaderMaterial[];
   private readonly foamTexture: DynamicTexture;
   private readonly mistTexture: DynamicTexture;
-  private time = 0;
 
   constructor(
     private readonly scene: Scene,
     private readonly heights: HeightMap,
+    noise: BaseTexture,
   ) {
-    this.surfaceTexture = createRippleTexture(scene);
-    this.surfaceTexture.level = 0.4;
     this.foamTexture = createStreakTexture(scene);
     this.mistTexture = createPuffTexture(scene);
-    const surface = this.createSurfaceMaterial();
-    this.buildNearSea().material = surface;
-    this.buildFarSea();
-    this.buildRiver().material = surface;
+    const ripples = createRippleTexture(scene);
+    const depth = this.createDepthMap();
+    const sea = this.createMaterial("seaMat", [], ripples, noise, depth);
+    const river = this.createMaterial("riverMat", ["#define RIVER"], ripples, noise, depth);
+    this.materials = [sea, river];
+
+    this.buildNearSea().material = sea;
+    this.buildFarSea().material = sea;
+    this.buildRiver().material = river;
 
     const falling = new StandardMaterial("cascadeMat", scene);
     falling.diffuseTexture = this.foamTexture;
@@ -69,68 +78,112 @@ export class Water {
     for (const cascade of CASCADES) this.buildCascade(cascade, falling);
   }
 
-  public update(dt: number): void {
-    this.time += dt;
-    this.surfaceTexture.uOffset = this.time * 0.012;
-    this.surfaceTexture.vOffset = this.time * 0.019;
-    this.foamTexture.vOffset = this.time * 0.55;
+  /** `time` en segundos; el color y el brillo siguen la luz del momento. */
+  public update(time: number, mood: Mood, towardsSun: Vector3): void {
+    this.foamTexture.vOffset = time * 0.55;
+    const light = mood.ambient.scale(mood.ambientIntensity);
+    light.addInPlace(mood.sun.scale(mood.sunIntensity * 0.42));
+    for (const material of this.materials) {
+      material
+        .setFloat("time", time)
+        .setFloat("fogDensity", mood.fogDensity)
+        .setColor3("zenith", mood.zenith)
+        .setColor3("horizon", mood.horizon)
+        .setColor3("sunColor", mood.sun.scale(mood.sunIntensity))
+        .setColor3("light", light)
+        .setVector3("sunDirection", towardsSun);
+    }
   }
 
-  private createSurfaceMaterial(): StandardMaterial {
-    const material = new StandardMaterial("waterMat", this.scene);
-    material.bumpTexture = this.surfaceTexture;
-    material.specularColor = new Color3(0.55, 0.55, 0.5);
-    material.specularPower = 90;
+  private createMaterial(
+    name: string,
+    defines: string[],
+    ripples: BaseTexture,
+    noise: BaseTexture,
+    depth: BaseTexture,
+  ): ShaderMaterial {
+    const material = new ShaderMaterial(
+      name,
+      this.scene,
+      { vertexSource: WATER_VERTEX, fragmentSource: WATER_FRAGMENT },
+      {
+        attributes: ["position", "uv"],
+        uniforms: [
+          "world", "viewProjection", "cameraPosition", "time", "fogDensity", "zenith", "horizon", "sunColor", "light",
+          "sunDirection", "mapSize",
+        ],
+        samplers: ["ripples", "noise", "depthMap"],
+        defines,
+        needAlphaBlending: true,
+      },
+    );
+    material.setTexture("ripples", ripples);
+    material.setTexture("noise", noise);
+    material.setTexture("depthMap", depth);
+    material.setFloat("mapSize", NEAR_SIZE);
     material.backFaceCulling = false;
     return material;
   }
 
-  /** Rejilla con el color y la transparencia según la profundidad. */
-  private buildNearSea(): Mesh {
-    const size = ISLAND.size + 160;
-    const mesh = MeshBuilder.CreateGround(
-      "sea",
-      { width: size, height: size, subdivisions: 110 },
-      this.scene,
-    );
-    const positions = mesh.getVerticesData(VertexBuffer.PositionKind) ?? [];
-    const colors: number[] = [];
-    const uvs: number[] = [];
-    for (let i = 0; i < positions.length; i += 3) {
-      const x = positions[i];
-      const z = positions[i + 2];
-      const depth = -this.heights.getHeight(x, z);
-      const offshore = smoothstep(200, 330, Math.hypot(x, z));
-      let color = Color3.Lerp(SHORE, SHALLOW, smoothstep(0, 3.5, depth));
-      color = Color3.Lerp(color, DEEP, Math.max(smoothstep(4, 14, depth) * 0.85, offshore));
-      // Agua clara alrededor de las rocas, para que se note que salen del fondo.
-      const stackDistance = SEA_STACKS.reduce(
-        (best, [sx, sz, radius]) => Math.min(best, Math.hypot(x - sx, z - sz) - radius),
-        Infinity,
-      );
-      color = Color3.Lerp(SHORE, color, smoothstep(-2, 13, stackDistance));
-      colors.push(color.r, color.g, color.b, 0.55 + 0.45 * smoothstep(0, 6, depth));
-      uvs.push(x / 14, z / 14);
+  /** Profundidad del agua en cada punto: de ella salen el color, la transparencia y la espuma. */
+  private createDepthMap(): RawTexture {
+    const data = new Uint8Array(DEPTH_MAP_SIZE * DEPTH_MAP_SIZE);
+    for (let row = 0; row < DEPTH_MAP_SIZE; row++) {
+      for (let column = 0; column < DEPTH_MAP_SIZE; column++) {
+        const x = ((column + 0.5) / DEPTH_MAP_SIZE - 0.5) * NEAR_SIZE;
+        const z = ((row + 0.5) / DEPTH_MAP_SIZE - 0.5) * NEAR_SIZE;
+        // Agua clara alrededor de las rocas, para que se note que salen del fondo.
+        const stack = SEA_STACKS.reduce(
+          (best, [sx, sz, radius]) => Math.min(best, Math.hypot(x - sx, z - sz) - radius),
+          Infinity,
+        );
+        const depth = Math.min(-this.heights.getHeight(x, z), Math.max(0, stack + 1) * 0.55);
+        data[row * DEPTH_MAP_SIZE + column] = Math.min(1, Math.max(0, depth / DEPTH_RANGE)) * 255;
+      }
     }
-    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
-    mesh.setVerticesData(VertexBuffer.UVKind, uvs);
-    mesh.hasVertexAlpha = true;
+    return new RawTexture(
+      data,
+      DEPTH_MAP_SIZE,
+      DEPTH_MAP_SIZE,
+      Constants.TEXTUREFORMAT_R,
+      this.scene,
+      false,
+      false,
+      Texture.BILINEAR_SAMPLINGMODE,
+    );
+  }
+
+  private buildNearSea(): Mesh {
+    const mesh = MeshBuilder.CreateGround("sea", { width: NEAR_SIZE, height: NEAR_SIZE, subdivisions: 140 }, this.scene);
     mesh.isPickable = false;
     mesh.freezeWorldMatrix();
     return mesh;
   }
 
-  /** Anillo hasta el horizonte; la niebla lo funde con el cielo. */
-  private buildFarSea(): void {
-    const mesh = MeshBuilder.CreateDisc("farSea", { radius: FAR_RADIUS, tessellation: 64 }, this.scene);
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.y = -0.6;
-    const material = new StandardMaterial("farSeaMat", this.scene);
-    material.diffuseColor = DEEP;
-    material.specularColor = new Color3(0.12, 0.12, 0.12);
-    mesh.material = material;
+  /** Anillo hasta el horizonte; la bruma lo funde con el cielo. */
+  private buildFarSea(): Mesh {
+    const inner = NEAR_SIZE * 0.47;
+    const segments = 72;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      for (const radius of [inner, FAR_RADIUS]) {
+        positions.push(Math.cos(angle) * radius, -0.45, Math.sin(angle) * radius);
+      }
+      if (i === 0) continue;
+      const base = i * 2;
+      indices.push(base - 2, base - 1, base, base, base - 1, base + 1);
+    }
+    const data = new VertexData();
+    data.positions = positions;
+    data.indices = indices;
+    data.uvs = new Array((positions.length / 3) * 2).fill(0);
+    const mesh = new Mesh("farSea", this.scene);
+    data.applyToMesh(mesh);
     mesh.isPickable = false;
     mesh.freezeWorldMatrix();
+    return mesh;
   }
 
   private buildRiver(): Mesh {
@@ -148,7 +201,7 @@ export class Water {
         });
       }
     }
-    return this.buildRibbon("river", points, RIVER_HALF_WIDTH + 1.1, 7, () => [0.3, 0.86, 0.88, 0.72]);
+    return this.buildRibbon("river", points, RIVER_HALF_WIDTH + 1.1, 7);
   }
 
   private buildCascade(cascade: Cascade, material: StandardMaterial): void {
@@ -162,7 +215,7 @@ export class Water {
       // Las que caen al mar terminan en la superficie.
       if (y <= 0.1) break;
     }
-    const mesh = this.buildRibbon(`cascade_${x}`, points, width / 2, 9, () => [1, 1, 1, 1]);
+    const mesh = this.buildRibbon(`cascade_${x}`, points, width / 2, 9);
     mesh.material = material;
     this.createMist(points[points.length - 1], width);
   }
@@ -173,11 +226,9 @@ export class Water {
     points: readonly { x: number; y: number; z: number }[],
     halfWidth: number,
     textureLength: number,
-    getColor: (index: number) => [number, number, number, number],
   ): Mesh {
     const positions: number[] = [];
     const uvs: number[] = [];
-    const colors: number[] = [];
     const indices: number[] = [];
     let travelled = 0;
     points.forEach((point, index) => {
@@ -192,7 +243,6 @@ export class Water {
       for (const side of [-1, 1]) {
         positions.push(point.x + sideX * side, point.y, point.z + sideZ * side);
         uvs.push(side < 0 ? 0 : 1, travelled / textureLength);
-        colors.push(...getColor(index));
       }
       if (index === 0) return;
       const base = index * 2;
@@ -205,10 +255,8 @@ export class Water {
     data.indices = indices;
     data.normals = normals.map((value, i) => (i % 3 === 1 ? Math.abs(value) : value));
     data.uvs = uvs;
-    data.colors = colors;
     const mesh = new Mesh(name, this.scene);
     data.applyToMesh(mesh);
-    mesh.hasVertexAlpha = true;
     mesh.isPickable = false;
     mesh.freezeWorldMatrix();
     return mesh;

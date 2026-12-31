@@ -1,6 +1,7 @@
 import type { Vector3 } from "@babylonjs/core";
 import type { ActionRefusal } from "@/player/PlayerCombat";
-import type { SpellType } from "@/types";
+import type { SpellType, WeaponType } from "@/types";
+import type { AttackDefinition } from "./AttackTypes";
 import type { Opponent } from "./Opponent";
 
 /** Lo que ocurre en el combate; a estos eventos se conectan la interfaz, el sonido y los efectos. */
@@ -19,6 +20,7 @@ export type CombatEventType =
   | "ultimateStart"
   | "ultimateSlam"
   | "unparryableWarning"
+  | "parryStart"
   | "parrySuccess"
   | "parryFailed"
   | "unparryableHit"
@@ -38,6 +40,10 @@ export interface CombatEvent {
   spell?: SpellType;
   /** Rival que golpea, recibe el golpe o cae. */
   enemy?: Opponent;
+  /** Golpe del jugador que lo causa, en "swing" y al alcanzar a un rival. */
+  attack?: AttackDefinition;
+  /** Arma del jugador con la que ocurre; en "ultimateReady", la que se acaba de cargar. */
+  weapon?: WeaponType;
   /** Final del rayo en "lightningBolt". */
   target?: Vector3;
   /** Motivo en "actionRefused". */

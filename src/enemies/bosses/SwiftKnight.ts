@@ -1,10 +1,10 @@
+import { createKeyBuilder, type Pose, type StrikeClip } from "@/characters/Pose";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { BossDefinition, BossManeuver, BossStrike } from "./BossTypes";
-import { createKeyBuilder, type KnightPose, type StrikeClip } from "./KnightPose";
 import { createSwiftStates } from "./KnightStates";
 
 /** Guardia de la primera fase: agazapado, con la espada baja y la punta hacia el jugador. */
-const STANCE: KnightPose = {
+const STANCE: Pose = {
   hipX: 0, hipY: -0.05, hipZ: 0,
   lean: 16, twist: 24, tilt: 0, headPitch: -8, headYaw: -14,
   armYaw: 62, reach: 0.21, gripY: 0.47,
@@ -15,7 +15,7 @@ const STANCE: KnightPose = {
 };
 
 /** Guardia de la segunda: más baja, con la hoja alta junto al yelmo, lista para clavar. */
-const FIERCE_STANCE: KnightPose = {
+const FIERCE_STANCE: Pose = {
   ...STANCE,
   hipY: -0.1, lean: 26, twist: 42, headYaw: -28, headPitch: -14,
   armYaw: 78, reach: 0.2, gripY: 0.76, bladeYaw: 2, bladePitch: 6,
@@ -177,6 +177,7 @@ const thrustAttack = {
   range: 2.5,
   arcDegrees: 40,
   area: { shape: "lane", halfWidth: 0.3 },
+  isThrust: true,
 } as const;
 const thrustMove = { advance: { distance: 3.6, from: 0.84, to: 1.5 }, lockAt: 0.72 };
 

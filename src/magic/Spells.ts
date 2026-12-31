@@ -1,3 +1,4 @@
+import { Color3 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { SpellType } from "@/types";
 
@@ -5,6 +6,8 @@ export interface SpellDefinition {
   name: string;
   /** Empieza a contar al salir el hechizo: si interrumpen el lanzamiento, no se gasta. */
   cooldownSeconds: number;
+  /** Color de su luz. */
+  light: Color3;
   /** El lanzamiento, que se ejecuta como cualquier otro ataque. */
   cast: AttackDefinition;
 }
@@ -12,7 +15,6 @@ export interface SpellDefinition {
 const CAST = {
   activeSeconds: 0.08,
   arcDegrees: 50,
-  animation: "cast",
   isParryable: true,
 } as const;
 
@@ -21,6 +23,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   projectile: {
     name: "Proyectil",
     cooldownSeconds: 0.8,
+    light: new Color3(0.42, 0.62, 1),
     cast: {
       ...CAST,
       id: "spell_projectile",
@@ -36,6 +39,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   fire: {
     name: "Fuego",
     cooldownSeconds: 9,
+    light: new Color3(1, 0.45, 0.1),
     cast: {
       ...CAST,
       id: "spell_fire",
@@ -51,6 +55,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   electricity: {
     name: "Electricidad",
     cooldownSeconds: 12,
+    light: new Color3(0.72, 0.68, 1),
     cast: {
       ...CAST,
       id: "spell_electricity",
@@ -67,6 +72,7 @@ export const SPELLS: Record<SpellType, SpellDefinition> = {
   heal: {
     name: "Curación",
     cooldownSeconds: 20,
+    light: new Color3(0.4, 1, 0.5),
     cast: {
       ...CAST,
       id: "spell_heal",

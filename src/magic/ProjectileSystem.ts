@@ -1,15 +1,10 @@
-import {
-  Color3,
-  Mesh,
-  MeshBuilder,
-  Scene,
-  StandardMaterial,
-  Vector3,
-} from "@babylonjs/core";
+import { Color3, type Scene, Vector3 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import { getAimPoint, type Opponent } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { CollisionWorld } from "@/world/CollisionWorld";
+import { type OrbStyle, type OrbVisual, OrbVisuals } from "./OrbVisuals";
+import { SPELLS } from "./Spells";
 
 export type ProjectileKind = "projectile" | "fire";
 
@@ -17,6 +12,8 @@ export interface ProjectileLaunch {
   kind: ProjectileKind;
   attack: AttackDefinition;
   origin: Vector3;
+  /** Punta del arma: desde ahí se le ve salir. */
+  visibleFrom: Vector3;
   /** Normalizada. */
   direction: Vector3;
   /** Enemigo hacia el que se corrige el rumbo, o null para volar recto. */
@@ -32,33 +29,38 @@ export interface ProjectileImpact {
 }
 
 interface Projectile {
-  mesh: Mesh;
+  visual: OrbVisual;
+  position: Vector3;
   flight: ProjectileLaunch | null;
   travelled: number;
 }
 
 const POOL_SIZE = 12;
+const STYLES: Record<ProjectileKind, OrbStyle> = {
+  projectile: { core: new Color3(0.5, 0.72, 1), glow: SPELLS.projectile.light, size: 0.3, sparks: 45 },
+  fire: { core: new Color3(1, 0.62, 0.14), glow: SPELLS.fire.light, size: 0.55, sparks: 150 },
+};
 
 /** Proyectiles mágicos en vuelo. Las mallas se crean al inicio y se reutilizan. */
 export class ProjectileSystem {
+  private readonly visuals: Record<ProjectileKind, OrbVisuals>;
   private readonly pools: Record<ProjectileKind, Projectile[]>;
 
   constructor(
-    private readonly scene: Scene,
+    scene: Scene,
     private readonly collision: CollisionWorld,
     private readonly enemies: readonly Opponent[],
   ) {
-    this.pools = {
-      projectile: this.createPool("projectile", new Color3(0.55, 0.75, 1)),
-      fire: this.createPool("fire", new Color3(1, 0.5, 0.12)),
+    this.visuals = {
+      projectile: new OrbVisuals("arcaneOrb", scene, STYLES.projectile, POOL_SIZE),
+      fire: new OrbVisuals("fireOrb", scene, STYLES.fire, POOL_SIZE),
     };
+    this.pools = { projectile: this.createPool("projectile"), fire: this.createPool("fire") };
   }
 
   /** Compila los shaders por adelantado, para que el primer hechizo se vea. */
   public async prepare(): Promise<void> {
-    await Promise.all(
-      Object.values(this.pools).map(([{ mesh }]) => mesh.material?.forceCompilationAsync(mesh)),
-    );
+    await Promise.all(Object.values(this.visuals).map((visuals) => visuals.prepare()));
   }
 
   public launch(flight: ProjectileLaunch): void {
@@ -66,8 +68,8 @@ export class ProjectileSystem {
     if (!projectile) return;
     projectile.flight = { ...flight, direction: flight.direction.clone() };
     projectile.travelled = 0;
-    projectile.mesh.position.copyFrom(flight.origin);
-    projectile.mesh.setEnabled(true);
+    projectile.position.copyFrom(flight.origin);
+    projectile.visual.show(flight.origin, flight.visibleFrom);
   }
 
   /** Mueve los proyectiles y devuelve los que han chocado en este fotograma. */
@@ -79,6 +81,7 @@ export class ProjectileSystem {
         const impact = this.advance(projectile, dt);
         if (impact) impacts.push(impact);
       }
+      this.visuals[kind].update();
     }
     return impacts;
   }
@@ -93,19 +96,20 @@ export class ProjectileSystem {
   }
 
   private advance(projectile: Projectile, dt: number): ProjectileImpact | null {
-    const { flight, mesh } = projectile;
+    const { flight, position, visual } = projectile;
     if (!flight) return null;
     const { speed, turnRate } = GameConfig.magic[flight.kind];
-    this.steer(flight, mesh.position, turnRate * dt);
+    this.steer(flight, position, turnRate * dt);
 
     const step = Math.min(speed * dt, flight.attack.range - projectile.travelled);
-    const from = mesh.position.clone();
+    const from = position.clone();
     const to = from.add(flight.direction.scale(step));
     // Se recorta en el escenario para no alcanzar a un enemigo que esté detrás de un muro.
     const wall = this.collision.raycast(from, to);
     const end = wall ?? to;
     const enemy = this.findEnemyOnPath(from, end);
-    mesh.position.copyFrom(end);
+    position.copyFrom(end);
+    visual.move(dt, end, flight.direction);
     projectile.travelled += step;
 
     if (enemy || wall) {
@@ -157,26 +161,10 @@ export class ProjectileSystem {
 
   private release(projectile: Projectile): void {
     projectile.flight = null;
-    projectile.mesh.setEnabled(false);
+    projectile.visual.hide();
   }
 
-  private createPool(kind: ProjectileKind, color: Color3): Projectile[] {
-    const material = new StandardMaterial(`${kind}ProjectileMat`, this.scene);
-    material.emissiveColor = color;
-    material.disableLighting = true;
-    material.fogEnabled = false;
-    const diameter = kind === "fire" ? 0.55 : 0.3;
-
-    return Array.from({ length: POOL_SIZE }, (_, index) => {
-      const mesh = MeshBuilder.CreateSphere(
-        `${kind}Projectile${index}`,
-        { diameter, segments: 8 },
-        this.scene,
-      );
-      mesh.material = material;
-      mesh.isPickable = false;
-      mesh.setEnabled(false);
-      return { mesh, flight: null, travelled: 0 };
-    });
+  private createPool(kind: ProjectileKind): Projectile[] {
+    return this.visuals[kind].orbs.map((visual) => ({ visual, position: new Vector3(), flight: null, travelled: 0 }));
   }
 }

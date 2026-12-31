@@ -1,10 +1,10 @@
+import { createKeyBuilder, type Pose, type StrikeClip } from "@/characters/Pose";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { BossDefinition, BossManeuver, BossStrike } from "./BossTypes";
-import { createKeyBuilder, type KnightPose, type StrikeClip } from "./KnightPose";
 import { createColossalStates } from "./KnightStates";
 
 /** Guardia de la primera fase: encorvado por el peso, con el mandoble casi arrastrando. */
-const STANCE: KnightPose = {
+const STANCE: Pose = {
   hipX: 0, hipY: -0.035, hipZ: 0,
   lean: 24, twist: 12, tilt: 4, headPitch: -8, headYaw: -8,
   armYaw: 58, reach: 0.26, gripY: 0.34,
@@ -15,7 +15,7 @@ const STANCE: KnightPose = {
 };
 
 /** Guardia de la segunda: erguido, con el mandoble al hombro y las dos manos en él. */
-const FIERCE_STANCE: KnightPose = {
+const FIERCE_STANCE: Pose = {
   ...STANCE,
   hipY: -0.05, lean: 16, twist: 22, tilt: 0, headPitch: -6, headYaw: -18,
   armYaw: 34, reach: 0.2, gripY: 0.58, bladeYaw: 158, bladePitch: -34, twoHanded: 1,

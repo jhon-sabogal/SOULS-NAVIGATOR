@@ -9,6 +9,19 @@ export interface CameraFraming {
   lockOnBeta: number;
 }
 
+/** Toma para la muerte y la victoria; la cámara llega a ella poco a poco. */
+export interface CinematicShot {
+  /** Punto al que mira. */
+  focus: Vector3;
+  alpha: number;
+  beta: number;
+  distance: number;
+  /** Giro lento alrededor, en radianes por segundo. */
+  drift: number;
+  /** Rapidez con la que se coloca. */
+  rate: number;
+}
+
 export interface CameraInput {
   /** Giro en radianes: x = derecha, y = abajo. */
   look: { x: number; y: number };
@@ -21,6 +34,8 @@ export interface CameraInput {
  */
 export class CameraController {
   public readonly camera: ArcRotateCamera;
+  /** Se puede quitar en Opciones. */
+  public isShakeEnabled = true;
   /** Punto seguido con suavidad; la sacudida se suma aparte para no arrastrarla. */
   private readonly focus: Vector3;
   private shakeIntensity = 0;
@@ -28,6 +43,7 @@ export class CameraController {
   private shakeElapsed = 0;
   private desiredDistance: number = GameConfig.camera.distance;
   private framing: CameraFraming | null = null;
+  private shot: CinematicShot | null = null;
 
   constructor(
     scene: Scene,
@@ -58,6 +74,11 @@ export class CameraController {
     this.framing = framing;
   }
 
+  /** null devuelve la cámara al jugador. */
+  public setCinematic(shot: CinematicShot | null): void {
+    this.shot = shot;
+  }
+
   /** Convierte la entrada (x derecha, y adelante) en una dirección del mundo relativa a la cámara. */
   public toWorldDirection(axis: { x: number; y: number }): Vector3 {
     const forwardX = -Math.cos(this.camera.alpha);
@@ -76,6 +97,7 @@ export class CameraController {
     playerPosition: Vector3,
     lockTarget: Vector3 | null,
   ): void {
+    if (this.shot) return;
     const cfg = GameConfig.camera;
     this.desiredDistance = Scalar.Clamp(
       this.desiredDistance + input.wheelSteps * cfg.wheelStep,
@@ -105,6 +127,10 @@ export class CameraController {
 
   /** Seguimiento y anti-obstáculos; llamar después de mover al jugador. */
   public follow(dt: number, playerPosition: Vector3): void {
+    if (this.shot) {
+      this.followShot(dt, this.shot);
+      return;
+    }
     const cfg = GameConfig.camera;
     Vector3.LerpToRef(
       this.focus,
@@ -114,7 +140,7 @@ export class CameraController {
     );
     this.camera.target.copyFrom(this.focus).addInPlace(this.getShakeOffset(dt));
 
-    const available = this.getUnobstructedDistance();
+    const available = this.getUnobstructedDistance(this.desiredDistance + (this.framing?.extraDistance ?? 0));
     // Se acerca al instante para no atravesar nada y se aleja con suavidad.
     this.camera.radius =
       available < this.camera.radius
@@ -128,10 +154,13 @@ export class CameraController {
     this.focus.copyFrom(this.getFocus(playerPosition));
     this.camera.alpha = cfg.alpha;
     this.camera.beta = cfg.beta;
+    this.camera.radius = this.desiredDistance;
+    this.shot = null;
   }
 
   /** Sacude la cámara; `intensity` es el desplazamiento máximo en metros. */
   public shake(intensity: number, seconds: number): void {
+    if (!this.isShakeEnabled) return;
     const remaining = 1 - this.shakeElapsed / this.shakeDuration;
     const isShaking = this.shakeElapsed < this.shakeDuration;
     if (isShaking && this.shakeIntensity * remaining * remaining > intensity) return;
@@ -142,6 +171,18 @@ export class CameraController {
 
   public dispose(): void {
     this.camera.dispose();
+  }
+
+  private followShot(dt: number, shot: CinematicShot): void {
+    const { camera } = this;
+    const t = damp(shot.rate, dt);
+    shot.alpha += shot.drift * dt;
+    Vector3.LerpToRef(this.focus, shot.focus, t, this.focus);
+    camera.target.copyFrom(this.focus).addInPlace(this.getShakeOffset(dt));
+    camera.alpha = lerpAngle(camera.alpha, shot.alpha, t);
+    camera.beta = Scalar.Lerp(camera.beta, shot.beta, t);
+    const distance = Scalar.Lerp(camera.radius, shot.distance, t);
+    camera.radius = Math.min(distance, this.getUnobstructedDistance(distance));
   }
 
   private getShakeOffset(dt: number): Vector3 {
@@ -160,10 +201,9 @@ export class CameraController {
     return playerPosition.add(new Vector3(0, GameConfig.camera.height, 0));
   }
 
-  private getUnobstructedDistance(): number {
+  private getUnobstructedDistance(desiredDistance: number): number {
     const { alpha, beta } = this.camera;
     const cfg = GameConfig.camera;
-    const desiredDistance = this.desiredDistance + (this.framing?.extraDistance ?? 0);
     const direction = new Vector3(
       Math.cos(alpha) * Math.sin(beta),
       Math.cos(beta),

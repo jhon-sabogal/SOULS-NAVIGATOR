@@ -1,5 +1,6 @@
 import { GameConfig } from "@/core/GameConfig";
-import type { AttributePoints, DroppedExperience, SaveData } from "@/types";
+import { createEmptyPoints } from "@/progression/Attributes";
+import type { AttributePoints, AttributeType, DroppedExperience, SaveData } from "@/types";
 
 const DB_NAME = "souls-navigator-db";
 const DB_VERSION = 1;
@@ -50,12 +51,12 @@ export class SaveManager {
 
 /** Un guardado dañado no debe impedir jugar: se corrige lo posible y, si no, se descarta. */
 function parseSave(value: unknown): SaveData | null {
-  if (!isRecord(value) || ![1, 2, 3].includes(value.version as number)) return null;
+  if (!isRecord(value) || ![1, 2, 3, 4].includes(value.version as number)) return null;
   const dropped = parseDropped(value.droppedExperience);
   // Las partidas de la versión 1 son de la arena de pruebas: lo que quedó allí se devuelve.
   const isFromArena = value.version === 1;
   return {
-    version: 3,
+    version: 4,
     experience: toCount(value.experience) + (isFromArena ? (dropped?.amount ?? 0) : 0),
     attributes: parseAttributes(value.attributes),
     droppedExperience: isFromArena ? null : dropped,
@@ -71,13 +72,15 @@ function parseNames(value: unknown): string[] {
   return [...new Set(value.filter((name): name is string => typeof name === "string"))];
 }
 
+/** Hasta la versión 3 solo había vida y stamina: los demás atributos empiezan en 0. */
 function parseAttributes(value: unknown): AttributePoints {
   const { maxPointsPerAttribute } = GameConfig.progression;
-  const points = isRecord(value) ? value : {};
-  return {
-    health: Math.min(maxPointsPerAttribute, toCount(points.health)),
-    stamina: Math.min(maxPointsPerAttribute, toCount(points.stamina)),
-  };
+  const stored = isRecord(value) ? value : {};
+  const points = createEmptyPoints();
+  for (const attribute of Object.keys(points) as AttributeType[]) {
+    points[attribute] = Math.min(maxPointsPerAttribute, toCount(stored[attribute]));
+  }
+  return points;
 }
 
 function parseDropped(value: unknown): DroppedExperience | null {

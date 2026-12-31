@@ -10,23 +10,28 @@ import {
 } from "@babylonjs/core";
 import { noise2 } from "./Noise";
 
-/** Material único de la isla: el color va en los vértices, así todo se dibuja con un solo shader. */
-export function createWorldMaterial(scene: Scene): StandardMaterial {
-  const material = new StandardMaterial("worldMat", scene);
+/** Material mate cuyo color va en los vértices, así cada malla se dibuja de una sola vez. */
+export function createPaintedMaterial(name: string, scene: Scene): StandardMaterial {
+  const material = new StandardMaterial(name, scene);
   material.specularColor = Color3.Black();
   return material;
 }
 
-/** Colorea una malla entera; `shade` oscurece la parte baja para darle volumen. */
-export function paint(mesh: Mesh, color: Color3, shade = 0.25): Mesh {
+/**
+ * Colorea una malla entera; `shade` oscurece la parte baja para darle volumen y `sway` es cuánto la
+ * mece el viento en la base y en la punta, de 0 a 1.
+ */
+export function paint(mesh: Mesh, color: Color3, shade = 0.25, sway: readonly [number, number] = [0, 0]): Mesh {
   const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
   if (!positions) return mesh;
   const { minimum, maximum } = mesh.getBoundingInfo();
   const height = Math.max(0.001, maximum.y - minimum.y);
   const colors = new Float32Array((positions.length / 3) * 4);
   for (let i = 0; i < positions.length / 3; i++) {
-    const level = 1 - shade + (shade * (positions[i * 3 + 1] - minimum.y)) / height;
-    colors.set([color.r * level, color.g * level, color.b * level, 1], i * 4);
+    const altitude = (positions[i * 3 + 1] - minimum.y) / height;
+    const level = 1 - shade + shade * altitude;
+    const movement = sway[0] + (sway[1] - sway[0]) * altitude;
+    colors.set([color.r * level, color.g * level, color.b * level, movement], i * 4);
   }
   mesh.setVerticesData(VertexBuffer.ColorKind, colors);
   return mesh;
@@ -42,7 +47,14 @@ export function mergePainted(name: string, parts: Mesh[]): Mesh {
 }
 
 /** Roca irregular de caras planas, de 1 metro de radio aproximado. */
-export function createRock(scene: Scene, name: string, seed: number, color: Color3, subdivisions = 2): Mesh {
+export function createRock(
+  scene: Scene,
+  name: string,
+  seed: number,
+  color: Color3,
+  subdivisions = 2,
+  sway: readonly [number, number] = [0, 0],
+): Mesh {
   const mesh = MeshBuilder.CreateIcoSphere(name, { radius: 1, subdivisions, flat: false }, scene);
   const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
   if (positions) {
@@ -57,7 +69,7 @@ export function createRock(scene: Scene, name: string, seed: number, color: Colo
   }
   mesh.convertToFlatShadedMesh();
   mesh.refreshBoundingInfo();
-  return paint(mesh, color, 0.35);
+  return paint(mesh, color, 0.35, sway);
 }
 
 /** Cilindro cónico entre dos puntos: troncos, ramas y raíces. */
@@ -69,6 +81,7 @@ export function createLimb(
   toRadius: number,
   color: Color3,
   tessellation = 6,
+  sway: readonly [number, number] = [0, 0],
 ): Mesh {
   const axis = to.subtract(from);
   const length = axis.length();
@@ -83,5 +96,5 @@ export function createLimb(
     axis.scaleInPlace(1 / length),
     new Quaternion(),
   );
-  return paint(mesh, color, 0.2);
+  return paint(mesh, color, 0.2, sway);
 }

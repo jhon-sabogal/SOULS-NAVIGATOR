@@ -12,7 +12,7 @@ const THRUST: AttackDefinition = {
   range: 2.4,
   arcDegrees: 40,
   lungeDistance: 0.3,
-  animation: "thrust",
+  isThrust: true,
   isParryable: true,
 };
 
@@ -20,7 +20,9 @@ const THRUST: AttackDefinition = {
 export class Rapier implements Weapon {
   public readonly type = "rapier" as const;
   public readonly name = "Florete";
+  public readonly category = "Arma ligera · Destreza";
   public readonly ultimateName = "Danza de estocadas";
+  public readonly ultimateDescription = "Siete estocadas seguidas mientras se avanza";
 
   public readonly stats: WeaponStats = {
     moveSpeedMultiplier: 1.08,
@@ -31,7 +33,7 @@ export class Rapier implements Weapon {
   public readonly attacks: WeaponAttacks = {
     light: [
       THRUST,
-      { ...THRUST, id: "rapier_cut", arcDegrees: 100, animation: "slash" },
+      { ...THRUST, id: "rapier_cut", arcDegrees: 100, isThrust: false },
       {
         ...THRUST,
         id: "rapier_finisher",

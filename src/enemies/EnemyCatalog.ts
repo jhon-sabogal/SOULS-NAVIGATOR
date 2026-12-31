@@ -1,4 +1,5 @@
 import type { AttackDefinition } from "@/combat/AttackTypes";
+import type { Substance } from "@/combat/Opponent";
 
 export type EnemyType = "stalker" | "guardian" | "colossus" | "spectre";
 
@@ -14,6 +15,7 @@ export type AttackSequence = readonly AttackDefinition[];
 /** Distancias en metros, tiempos en segundos y velocidades en metros por segundo. */
 export interface EnemyDefinition {
   name: string;
+  substance: Substance;
   maxHealth: number;
   /** Experiencia que da al derrotarlo. */
   experience: number;
@@ -124,6 +126,7 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
   /** Ágil: poca vida, combos rápidos y saltos. */
   stalker: {
     name: "Acechador",
+    substance: "flesh",
     maxHealth: 90,
     experience: 35,
     height: 1.9,
@@ -150,7 +153,6 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
         range: 1.6,
         arcDegrees: 80,
         lungeDistance: 5,
-        animation: "overhead",
       }),
       minDistance: 3.6,
       maxDistance: 7,
@@ -160,6 +162,7 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
   /** Humanoide: alterna golpes rápidos y lentos. */
   guardian: {
     name: "Guardián Antiguo",
+    substance: "metal",
     maxHealth: 220,
     experience: 70,
     height: 2.2,
@@ -212,6 +215,7 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
   /** Pesado: lento, muy resistente y con golpes de área amplia. */
   colossus: {
     name: "Coloso Musgoso",
+    substance: "stone",
     maxHealth: 380,
     experience: 130,
     height: 3.2,
@@ -239,7 +243,6 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
           recoverySeconds: 1.2,
           range: 3.8,
           arcDegrees: 200,
-          animation: "slash",
         }),
       ],
       [SLAM],
@@ -274,6 +277,7 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
   /** Fantástico: flota, guarda las distancias y lanza orbes que se pueden desviar con parry. */
   spectre: {
     name: "Espectro Lúcido",
+    substance: "ghost",
     maxHealth: 110,
     experience: 60,
     height: 2.1,
@@ -315,7 +319,6 @@ export const ENEMY_CATALOG: Record<EnemyType, EnemyDefinition> = {
         range: 22,
         arcDegrees: 0,
         orbSpeed: 11,
-        animation: "cast",
       }),
       minDistance: 3,
       maxDistance: 17,

@@ -1,9 +1,9 @@
-import { type ClipKey, createKeyBuilder, type KnightPose } from "./KnightPose";
+import { type ClipKey, createKeyBuilder, type Pose } from "@/characters/Pose";
 
 /** Animaciones que no son golpes. Sus instantes van de 0 a 1 sobre la duración de cada estado. */
 export interface KnightStates {
   /** Postura en la que espera al jugador. */
-  dormant: KnightPose;
+  dormant: Pose;
   awaken: readonly ClipKey[];
   transition: readonly ClipKey[];
   /** Tras un parry: el arma sale desviada y el cuerpo pierde el equilibrio. */
@@ -18,11 +18,11 @@ export interface KnightStates {
   rush: readonly ClipKey[];
 }
 
-export function createSwiftStates(stance: KnightPose, fierceStance: KnightPose): KnightStates {
+export function createSwiftStates(stance: Pose, fierceStance: Pose): KnightStates {
   const key = createKeyBuilder(stance);
   const fierce = createKeyBuilder(fierceStance);
   // Una rodilla en tierra, apoyado en la espada clavada.
-  const dormant: KnightPose = {
+  const dormant: Pose = {
     ...stance,
     hipY: -0.235, hipZ: -0.02, lean: 24, twist: 6, headPitch: 26, headYaw: 0,
     armYaw: 16, reach: 0.25, gripY: 0.56, bladeYaw: 0, bladePitch: 88, twoHanded: 0.9,
@@ -83,11 +83,11 @@ export function createSwiftStates(stance: KnightPose, fierceStance: KnightPose):
   };
 }
 
-export function createColossalStates(stance: KnightPose, fierceStance: KnightPose): KnightStates {
+export function createColossalStates(stance: Pose, fierceStance: Pose): KnightStates {
   const key = createKeyBuilder(stance);
   const fierce = createKeyBuilder(fierceStance);
   // De pie, dormido sobre el mandoble clavado en el suelo.
-  const dormant: KnightPose = {
+  const dormant: Pose = {
     ...stance,
     hipY: -0.05, lean: 22, twist: 0, tilt: 0, headPitch: 30, headYaw: 0,
     armYaw: 0, reach: 0.31, gripY: 0.55, bladeYaw: 0, bladePitch: 89, bladeRoll: 90, twoHanded: 1,

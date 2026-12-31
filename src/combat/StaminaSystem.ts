@@ -9,7 +9,11 @@ export class StaminaSystem {
   private regenDelay = 0;
   private exhausted = false;
 
-  constructor(private maximum: number) {
+  /** `regenRate` es lo que se recupera por segundo. */
+  constructor(
+    private maximum: number,
+    public regenRate: number,
+  ) {
     this.value = maximum;
   }
 
@@ -39,14 +43,20 @@ export class StaminaSystem {
     return true;
   }
 
+  /** Gasto continuo, como el de correr; mientras dura no se recupera nada. */
+  public drain(amount: number): void {
+    this.value = Math.max(0, this.value - amount);
+    this.regenDelay = Math.max(this.regenDelay, GameConfig.player.staminaRunRegenDelay);
+    if (this.value === 0) this.exhausted = true;
+  }
+
   public update(dt: number): void {
     if (this.regenDelay > 0) {
       this.regenDelay -= dt;
       return;
     }
-    const cfg = GameConfig.player;
-    this.value = Math.min(this.max, this.value + cfg.staminaRegenRate * dt);
-    if (this.value >= this.max * cfg.exhaustionRecoveryRatio) this.exhausted = false;
+    this.value = Math.min(this.max, this.value + this.regenRate * dt);
+    if (this.value >= this.max * GameConfig.player.exhaustionRecoveryRatio) this.exhausted = false;
   }
 
   public reset(): void {

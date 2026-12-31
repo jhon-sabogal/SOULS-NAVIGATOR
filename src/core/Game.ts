@@ -1,142 +1,124 @@
-import { Engine, Vector3 } from "@babylonjs/core";
-import { CameraController } from "@/camera/CameraController";
-import { LockOnSystem } from "@/camera/LockOnSystem";
-import type { CombatEvent } from "@/combat/CombatEvents";
-import { CombatSystem } from "@/combat/CombatSystem";
-import type { Opponent } from "@/combat/Opponent";
-import type { Boss } from "@/enemies/bosses/Boss";
-import { BossSystem } from "@/enemies/bosses/BossSystem";
-import { EnemyOrbs } from "@/enemies/EnemyOrbs";
-import { EnemySystem } from "@/enemies/EnemySystem";
-import type { GameAction } from "@/input/GamepadInput";
+import { Axis, Engine } from "@babylonjs/core";
+import { Ambience } from "@/audio/ambience/Ambience";
+import { AudioManager } from "@/audio/AudioManager";
+import { type MusicCue, MusicDirector } from "@/audio/MusicDirector";
+import { MenuCamera } from "@/camera/MenuCamera";
+import { PortraitStudio } from "@/camera/PortraitStudio";
 import { InputManager } from "@/input/InputManager";
-import { ProjectileSystem } from "@/magic/ProjectileSystem";
-import { Player } from "@/player/Player";
-import type { CombatAction } from "@/player/PlayerCombat";
-import { WEAPON_ORDER } from "@/player/PlayerWeapons";
-import { ProgressionSystem } from "@/progression/ProgressionSystem";
-import { AudioManager } from "@/systems/AudioManager";
-import { BossFeedback } from "@/systems/BossFeedback";
-import { BossMusic } from "@/systems/BossMusic";
-import { CombatFeedback } from "@/systems/CombatFeedback";
-import { SaveManager } from "@/systems/SaveManager";
-import { VFXManager } from "@/systems/VFXManager";
-import { HUD } from "@/ui/HUD";
+import { Settings } from "@/systems/Settings";
+import type { GameState } from "@/types";
+import { CharacterMenu } from "@/ui/CharacterMenu";
+import { DeathScreen } from "@/ui/DeathScreen";
+import { FarewellScreen } from "@/ui/FarewellScreen";
+import { MainMenu } from "@/ui/MainMenu";
+import type { MenuSound } from "@/ui/MenuList";
+import { OptionsMenu } from "@/ui/OptionsMenu";
+import { PauseMenu } from "@/ui/PauseMenu";
 import { RestMenu } from "@/ui/RestMenu";
-import type { Checkpoint } from "@/world/Checkpoint";
-import { ExperienceOrb } from "@/world/ExperienceOrb";
-import { getEnteredZone, type SectorId } from "@/world/island/IslandLayout";
+import type { Screen } from "@/ui/Screen";
+import { ScreenFade } from "@/ui/ScreenFade";
+import { VictoryScreen } from "@/ui/VictoryScreen";
+import { MENU_MOOD } from "@/world/environment/Moods";
 import { GameConfig } from "./GameConfig";
+import { GameSession } from "./GameSession";
 import { SceneManager } from "./SceneManager";
 import { TimeController } from "./TimeController";
 
-const COMBAT_ACTIONS: readonly [GameAction, CombatAction][] = [
-  ["lightAttack", "light"],
-  ["heavyAttack", "heavy"],
-  ["electricity", "electricity"],
-  ["heal", "heal"],
-  ["potion", "potion"],
-  ["ultimate", "ultimate"],
-  ["parry", "parry"],
-  ["dodge", "dodge"],
-];
+/** Una pantalla recién abierta ignora la entrada un instante, para no recoger la pulsación que la abrió. */
+const INPUT_GUARD_SECONDS = 0.12;
 
-/**
- * Orquestador principal del ciclo de juego y configuración del motor 3D.
- */
+/** Motor, bucle principal y paso de unas pantallas a otras. La partida en sí está en GameSession. */
 export class Game {
   private readonly engine: Engine;
+  private readonly settings = new Settings();
   private readonly sceneManager: SceneManager;
   private readonly input: InputManager;
-  private readonly player: Player;
-  private readonly cameraController: CameraController;
-  private readonly lockOn: LockOnSystem;
-  private readonly enemySystem: EnemySystem;
-  private readonly bossSystem: BossSystem;
-  /** Enemigos comunes y jefes. */
-  private readonly opponents: readonly Opponent[];
-  private readonly orbs: EnemyOrbs;
-  private readonly projectiles: ProjectileSystem;
-  private readonly combat: CombatSystem;
-  private readonly hud = new HUD();
   private readonly audio = new AudioManager();
-  private readonly music = new BossMusic(() => this.audio.graph);
-  private readonly vfx: VFXManager;
-  private readonly feedback: CombatFeedback;
-  private readonly progression: ProgressionSystem;
+  private readonly music = new MusicDirector(() => this.audio.graph);
+  private readonly ambience: Ambience;
+  private readonly timeController = new TimeController();
+  private readonly session: GameSession;
+  private readonly menuCamera: MenuCamera;
+  private readonly studio: PortraitStudio;
+  private readonly fade = new ScreenFade();
+  private readonly mainMenu: MainMenu;
+  private readonly optionsMenu: OptionsMenu;
+  private readonly pauseMenu: PauseMenu;
+  private readonly characterMenu: CharacterMenu;
   private readonly restMenu: RestMenu;
-  private readonly experienceOrb: ExperienceOrb;
-  private saveFailed = false;
-  private playerRespawnTimer = 0;
-  private sector: SectorId | null = null;
+  private readonly deathScreen: DeathScreen;
+  private readonly victoryScreen: VictoryScreen;
+  private readonly farewellScreen: FarewellScreen;
+  private state: GameState = "menu";
+  /** Pantallas abiertas: solo la última se ve y recibe la entrada. */
+  private readonly screens: Screen[] = [];
+  private screenAge = 0;
+  private isTransitioning = false;
+  private hasSave = false;
+  /** Píxeles de interfaz por píxel dibujado: más es menos nítido y más rápido. */
+  private baseScaling = 1;
   private frameCount = 0;
   private frameSeconds = 0;
-  private readonly timeController = new TimeController();
-  private readonly onResize: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = this.createEngine(canvas);
     this.sceneManager = new SceneManager(this.engine);
-
-    const { scene, shadowGenerator, island } = this.sceneManager;
-    const { collision, heights } = island;
-    this.input = new InputManager(canvas);
-    this.player = new Player(
-      scene,
-      shadowGenerator,
-      collision,
-      island.getCheckpoint(null).spawnPoint,
-    );
-    this.cameraController = new CameraController(scene, this.player.position, collision);
-    this.lockOn = new LockOnSystem(scene);
-    this.enemySystem = new EnemySystem(scene, shadowGenerator, collision, (x, z) =>
-      heights.getHeight(x, z),
-    );
-    this.vfx = new VFXManager(scene);
-    this.feedback = new CombatFeedback(
-      this.vfx,
-      this.audio,
-      this.cameraController,
-      this.timeController,
-      this.hud,
-    );
-    const bossFeedback = new BossFeedback(
-      this.vfx,
-      this.audio,
-      this.music,
-      this.cameraController,
-      this.timeController,
-      () => this.player.position,
-    );
-    this.bossSystem = new BossSystem(scene, shadowGenerator, collision, bossFeedback.handle);
-    const enemies = [...this.enemySystem.enemies, ...this.bossSystem.bosses];
-    this.opponents = enemies;
-    this.projectiles = new ProjectileSystem(scene, collision, enemies);
-    this.orbs = new EnemyOrbs(scene, collision);
-    this.combat = new CombatSystem(
-      this.player,
-      enemies,
-      this.projectiles,
-      this.orbs,
-      this.handleCombatEvent,
-    );
-
-    this.progression = new ProgressionSystem(
-      this.player.stats,
-      new SaveManager(),
-      this.handleSaveError,
-    );
-    this.restMenu = new RestMenu(this.progression, {
-      onUpgrade: () => this.audio.play("levelUp"),
-      onRefused: () => this.audio.play("refused"),
-      onClose: () => this.input.exitMenu(),
+    const { scene, island } = this.sceneManager;
+    this.ambience = new Ambience(this.audio, island.heights, island.flames);
+    this.input = new InputManager(canvas, this.settings);
+    this.session = new GameSession(this.sceneManager, this.input, this.audio, this.timeController, {
+      onRest: ({ name }) => this.enterState("resting", this.restMenu, () => this.restMenu.show(name)),
+      onDeath: (lost) => this.enterState("dead", this.deathScreen, () => this.deathScreen.show(lost)),
+      onVictory: (victory) => this.enterState("victory", this.victoryScreen, () => this.victoryScreen.show(victory)),
     });
-    this.experienceOrb = new ExperienceOrb(scene);
+    this.menuCamera = new MenuCamera(scene);
+    this.studio = new PortraitStudio(scene);
+    this.sceneManager.setCameras([this.session.cameraController.camera, this.menuCamera.camera, this.studio.camera]);
 
-    this.onResize = () => this.engine.resize();
-    window.addEventListener("resize", this.onResize);
+    const play = (sound: MenuSound): void => this.audio.play(sound);
+    const openOptions = (): void => this.push(this.optionsMenu, () => this.optionsMenu.open());
+    this.mainMenu = new MainMenu(
+      {
+        onNewGame: () => this.startGame(true),
+        onContinue: () => this.startGame(false),
+        onOptions: openOptions,
+        onQuit: () => this.quit(),
+        onSelect: (index) => this.menuCamera.setOption(index),
+      },
+      play,
+    );
+    this.optionsMenu = new OptionsMenu(this.settings, this.input, () => this.pop(), play);
+    this.pauseMenu = new PauseMenu(
+      {
+        onResume: () => this.resume(),
+        onCharacter: () => this.openCharacter(),
+        onOptions: openOptions,
+        onQuit: () => this.returnToMenu(),
+      },
+      play,
+    );
+    this.characterMenu = new CharacterMenu(
+      this.session.player,
+      this.session.progression,
+      { onUpgrade: () => this.audio.play("levelUp"), onClose: () => this.closeCharacter() },
+      play,
+    );
+    this.restMenu = new RestMenu(
+      { onCharacter: () => this.openCharacter(), onLeave: () => this.resume() },
+      play,
+    );
+    this.deathScreen = new DeathScreen(
+      { onRetry: () => this.retry(), onQuit: () => this.returnToMenu() },
+      play,
+    );
+    this.victoryScreen = new VictoryScreen(
+      { onContinue: () => this.resume(), onQuit: () => this.returnToMenu() },
+      play,
+    );
+    this.farewellScreen = new FarewellScreen(() => this.pop());
+
+    window.addEventListener("resize", this.handleResize);
     window.addEventListener("gamepadconnected", this.handleGamepadConnected);
-
     if (import.meta.env.DEV) {
       const glVersion = this.engine.webGLVersion >= 2 ? "WebGL 2" : "WebGL 1";
       console.info(`[Souls Navigator] Motor iniciado (${glVersion}).`);
@@ -163,59 +145,229 @@ export class Game {
     return engine;
   }
 
-  /** Empieza a jugar cuando los shaders están listos: antes, la escena se vería vacía. */
+  /** Muestra el menú cuando los shaders están listos: antes, la escena se vería vacía. */
   public async start(): Promise<void> {
-    this.sceneManager.updateShadows(this.player.position);
-    const ready = Promise.all([
-      this.sceneManager.scene.whenReadyAsync(),
-      this.vfx.prepare(),
-      this.lockOn.prepare(),
-      this.projectiles.prepare(),
-      this.orbs.prepare(),
-      this.experienceOrb.prepare(),
-      this.bossSystem.prepare(),
-    ]);
+    this.settings.subscribe((values) => {
+      const { quality, bloom, cameraShake } = values;
+      this.audio.setVolumes({
+        master: values.masterVolume,
+        music: values.musicVolume,
+        effects: values.effectsVolume,
+        ambience: values.ambienceVolume,
+      });
+      this.sceneManager.setQuality(quality, bloom);
+      this.session.cameraController.isShakeEnabled = cameraShake;
+      const ratio = Math.min(window.devicePixelRatio, GameConfig.quality[quality].maxPixelRatio);
+      this.baseScaling = 1 / ratio;
+      this.engine.setHardwareScalingLevel(this.baseScaling);
+    });
+    this.menuCamera.activate();
+    this.sceneManager.atmosphere.snapTo(MENU_MOOD);
+    this.updateMenuScene(0);
+    const ready = Promise.all([this.sceneManager.scene.whenReadyAsync(), this.session.prepare()]);
     // Si algo no llegara a compilar, es mejor jugar con un defecto visual que no arrancar.
     const timeout = new Promise((resolve) => {
       setTimeout(resolve, GameConfig.rendering.maxLoadingMilliseconds);
     });
     // Se espera siempre a la partida: empezar sin ella acabaría sobrescribiéndola.
-    const loaded = this.progression.load().catch((error: unknown) => {
-      this.handleSaveError(error);
-      return false;
-    });
+    const loaded = this.session.load();
     await Promise.race([ready, timeout]);
-    if (await loaded) this.hud.showMessage("Partida cargada", "#f0e9d8", 2);
-    const { defeatedBosses } = this.progression;
-    this.bossSystem.setConquered(defeatedBosses);
-    this.player.combat.potions.setBonus(defeatedBosses.size);
-    this.placePlayerAtCheckpoint();
+    this.hasSave = await loaded;
+    this.session.hide();
+    this.showMainMenu();
 
     this.engine.runRenderLoop(() => {
-      const rawDelta = Math.min(
-        this.engine.getDeltaTime() / 1000,
-        GameConfig.rendering.maxDeltaSeconds,
-      );
+      const rawDelta = Math.min(this.engine.getDeltaTime() / 1000, GameConfig.rendering.maxDeltaSeconds);
       const dt = this.timeController.update(rawDelta);
       this.update(dt, rawDelta);
-      this.adjustQuality();
+      this.adjustResolution();
       this.sceneManager.render();
+    });
+    const loader = document.getElementById("loading");
+    loader?.classList.add("done");
+    setTimeout(() => loader?.remove(), 1500);
+  }
+
+  /** `dt` respeta el hitstop y la cámara lenta; `rawDelta` es tiempo real. */
+  private update(dt: number, rawDelta: number): void {
+    const { input, session, state } = this;
+    input.update(rawDelta);
+    if (input.isGamepadActive) this.audio.unlock();
+
+    this.screenAge += rawDelta;
+    const screen = this.screens.at(-1);
+    if (this.isTransitioning) {
+      // Fundido en marcha: nada que decidir.
+    } else if (screen) {
+      if (this.screenAge > INPUT_GUARD_SECONDS) screen.update(input, rawDelta);
+    } else if (input.wasActionPressed("pause") || input.wasInterrupted) {
+      this.pause();
+    } else if (input.wasActionPressed("character")) {
+      this.state = "paused";
+      this.openCharacter();
+    }
+
+    if (state === "menu") {
+      this.updateMenuScene(rawDelta);
+    } else if (state !== "paused") {
+      // La tecla que cierra una pantalla no debe llegar también al combate.
+      session.update(dt, rawDelta, !screen && this.screens.length === 0, state === "resting");
+    }
+    if (screen === this.characterMenu) {
+      session.player.pose(rawDelta);
+      this.studio.update(rawDelta);
+    }
+    this.updateAudio(rawDelta);
+    input.endFrame();
+  }
+
+  private updateAudio(rawDelta: number): void {
+    const { audio, session, state } = this;
+    const camera = this.sceneManager.scene.activeCamera;
+    if (!camera) return;
+    // Se oye desde el personaje; en el menú, desde la cámara.
+    const position = state === "menu" ? camera.globalPosition : session.player.position;
+    audio.setListener(position, camera.getDirection(Axis.X));
+    this.music.update(this.getMusicCue());
+    this.ambience.update(rawDelta, {
+      position,
+      isInCombat: state !== "menu" && session.isInCombat,
+      isInDuel: state !== "menu" && session.isInDuel,
+      isPaused: state === "paused",
     });
   }
 
-  private placePlayerAtCheckpoint(): void {
-    const { island } = this.sceneManager;
-    this.player.setSpawnPoint(island.getCheckpoint(this.progression.checkpointId).spawnPoint);
-    this.player.respawn();
-    this.cameraController.snapTo(this.player.position);
+  private getMusicCue(): MusicCue {
+    if (this.state === "menu") return { theme: "menu" };
+    const cue = this.session.musicCue;
+    // En las opciones se oye tal cual, para poder ajustar su volumen.
+    const isVeiled = this.state === "paused" && this.screens.at(-1) !== this.optionsMenu;
+    return isVeiled ? { ...cue, veil: "pause" } : cue;
   }
 
+  private updateMenuScene(rawDelta: number): void {
+    const { menuCamera, sceneManager } = this;
+    menuCamera.update(rawDelta, this.input.pointerOffset);
+    sceneManager.update(rawDelta, menuCamera.viewpoint, MENU_MOOD, 1);
+  }
+
+  // --- Paso de unas pantallas a otras --------------------------------------------------------------
+
+  /** Abre una pantalla sobre las demás; `show` la prepara y la hace visible. */
+  private push(screen: Screen, show: () => void): void {
+    this.screens.at(-1)?.close();
+    this.screens.push(screen);
+    this.screenAge = 0;
+    show();
+    this.input.enterMenu();
+  }
+
+  /** Cierra la de arriba y vuelve a la anterior. */
+  private pop(): void {
+    this.screens.pop()?.close();
+    this.screens.at(-1)?.open();
+    this.screenAge = 0;
+  }
+
+  private closeScreens(): void {
+    for (const screen of this.screens) screen.close();
+    this.screens.length = 0;
+  }
+
+  private enterState(state: GameState, screen: Screen, show: () => void): void {
+    this.state = state;
+    this.session.hud.setVisible(false);
+    this.push(screen, show);
+  }
+
+  /** Devuelve el control al jugador. */
+  private resume(): void {
+    if (this.state === "victory") this.session.endVictory();
+    this.closeScreens();
+    this.state = "playing";
+    this.session.hud.setVisible(true);
+    this.input.exitMenu();
+  }
+
+  /** Cambia de escena con un fundido; el control vuelve en cuanto empieza a verse. */
+  private async transition(change: () => void): Promise<void> {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    await this.fade.cover();
+    this.timeController.reset();
+    change();
+    this.isTransitioning = false;
+    await this.fade.reveal();
+  }
+
+  private showMainMenu(): void {
+    this.closeScreens();
+    this.state = "menu";
+    this.menuCamera.activate();
+    this.push(this.mainMenu, () => this.mainMenu.show(this.hasSave ? this.session.describe() : null));
+  }
+
+  private startGame(isNew: boolean): void {
+    void this.transition(() => {
+      if (isNew) this.session.progression.startOver();
+      this.hasSave = true;
+      this.useGameCamera();
+      this.session.enter();
+      this.resume();
+    });
+  }
+
+  private pause(): void {
+    this.enterState("paused", this.pauseMenu, () => this.pauseMenu.show());
+  }
+
+  private retry(): void {
+    void this.transition(() => {
+      this.session.restart();
+      this.resume();
+    });
+  }
+
+  private returnToMenu(): void {
+    void this.transition(() => {
+      this.session.leave();
+      this.showMainMenu();
+    });
+  }
+
+  private quit(): void {
+    window.close();
+    // Los navegadores solo cierran las pestañas que abrió un programa: si sigue aquí, se despide.
+    setTimeout(() => this.push(this.farewellScreen, () => this.farewellScreen.show(this.hasSave)), 150);
+  }
+
+  private openCharacter(): void {
+    const { player, hud } = this.session;
+    hud.setVisible(false);
+    this.studio.open(player.body, player.position, player.facing);
+    this.push(this.characterMenu, () => this.characterMenu.open());
+  }
+
+  private closeCharacter(): void {
+    this.studio.close();
+    this.useGameCamera();
+    this.pop();
+    // Se había abierto con su tecla, sin pasar por la pausa.
+    if (this.screens.length === 0) this.resume();
+  }
+
+  private useGameCamera(): void {
+    this.sceneManager.scene.activeCamera = this.session.cameraController.camera;
+  }
+
+  // --- Motor ---------------------------------------------------------------------------------------
+
   /** Si el equipo no llega a una fluidez razonable, baja la resolución de dibujo por pasos. */
-  private adjustQuality(): void {
+  private adjustResolution(): void {
     const { minFps, qualityCheckSeconds, scalingStep, maxScaling } = GameConfig.rendering;
     const seconds = this.engine.getDeltaTime() / 1000;
     // Un parón largo es un cambio de pestaña, no falta de potencia.
-    if (seconds > 0.3) return;
+    if (seconds > 0.3 || !this.settings.values.adaptiveResolution) return;
     this.frameCount++;
     this.frameSeconds += seconds;
     if (this.frameSeconds < qualityCheckSeconds) return;
@@ -228,218 +380,34 @@ export class Game {
     }
   }
 
-  /** `dt` respeta el hitstop; `rawDelta` es tiempo real, para que la cámara nunca se congele. */
-  private update(dt: number, rawDelta: number): void {
-    const { input, player, enemySystem, bossSystem, cameraController, lockOn } = this;
-    const { health } = player.stats;
-
-    input.update(rawDelta);
-    if (input.isGamepadActive) this.audio.unlock();
-
-    // Con el menú abierto el juego queda en pausa.
-    if (this.restMenu.isOpen) {
-      this.restMenu.update(input);
-      this.updateHUD(rawDelta);
-      input.endFrame();
-      return;
-    }
-
-    const boss = bossSystem.active;
-    lockOn.setBossRange(boss !== null);
-    cameraController.setFraming(boss && GameConfig.boss.framing[boss.definition.id]);
-    if (input.wasActionPressed("lockOn")) {
-      const alive = this.opponents.filter(({ health: { isDead } }) => !isDead);
-      lockOn.toggleLock(
-        player.position,
-        alive.map(({ body }) => body).filter((body) => body.isEnabled()),
-      );
-    }
-    lockOn.update(player.position);
-    const lockTarget = lockOn.getTargetPosition();
-
-    cameraController.updateOrientation(
-      rawDelta,
-      { look: input.getLookDelta(rawDelta), wheelSteps: input.getWheelSteps() },
-      player.position,
-      lockTarget,
-    );
-    this.requestActions();
-
-    player.update(dt, {
-      direction: cameraController.toWorldDirection(input.getMoveAxis()),
-      isRunning: input.isRunning(),
-      faceTarget: lockTarget,
-      aimDirection: cameraController.toWorldDirection({ x: 0, y: 1 }),
-    });
-    bossSystem.confine(player.position);
-    // Los enemigos comunes no interrumpen el duelo con un jefe.
-    enemySystem.update(dt, player.position, !health.isDead && !boss);
-    bossSystem.update(dt, player.position, !health.isDead, player.combat.attack.phase === "windup");
-    this.combat.update(dt);
-    this.updateRespawn(dt);
-    this.updateWorld(dt);
-
-    cameraController.follow(rawDelta, player.position);
-    this.sceneManager.updateShadows(player.position);
-    this.sceneManager.updateGloom(rawDelta, boss ? GameConfig.boss.gloom : 0);
-    this.music.update();
-    this.vfx.update(rawDelta);
-    this.updateHUD(rawDelta);
-
-    input.endFrame();
-  }
-
-  private updateHUD(rawDelta: number): void {
-    const { player, progression } = this;
-    const enemy = this.getLockedEnemy() ?? this.enemySystem.getNearestEngaged(player.position);
-    this.hud.update(rawDelta, player, progression, enemy, this.bossSystem.active);
-  }
-
-  private getLockedEnemy(): Opponent | null {
-    const target = this.lockOn.getTarget();
-    return this.opponents.find(({ body }) => body === target) ?? null;
-  }
-
-  private announceSector(): void {
-    const { x, z } = this.player.position;
-    const zone = getEnteredZone(x, z);
-    if (!zone || zone.id === this.sector) return;
-    this.sector = zone.id;
-    this.hud.showSector(zone.name);
-  }
-
-  /** Isla, puntos de descanso y experiencia perdida. */
-  private updateWorld(dt: number): void {
-    const { player, progression, hud } = this;
-    const { island } = this.sceneManager;
-    island.update(dt, player.position);
-    this.announceSector();
-
-    if (!player.stats.health.isDead) {
-      const recovered = progression.tryRecover(player.position);
-      if (recovered > 0) {
-        this.audio.play("experience");
-        this.vfx.playImpact("heal", player.position.add(new Vector3(0, 1, 0)));
-        hud.showMessage(`Experiencia recuperada: ${recovered}`, "#9dffb5", 2);
-      }
-    }
-    this.experienceOrb.update(dt, progression.death.dropped?.position ?? null);
-
-    const checkpoint = player.stats.health.isDead
-      ? undefined
-      : island.checkpoints.find((candidate) => candidate.isInReach(player.position));
-    const challenge = player.stats.health.isDead
-      ? null
-      : this.bossSystem.getChallenge(player.position);
-    if (checkpoint) hud.setPrompt("G / botón A: descansar");
-    else hud.setPrompt(challenge && `G / botón A: volver a desafiar al ${challenge.name}`);
-    if (!this.input.wasActionPressed("interact")) return;
-    if (checkpoint) this.rest(checkpoint);
-    else challenge?.awaken();
-  }
-
-  private rest(checkpoint: Checkpoint): void {
-    const { player, enemySystem, bossSystem, hud } = this;
-    if (enemySystem.isAnyEngaged || bossSystem.active) {
-      this.audio.play("refused");
-      hud.showMessage("No puedes descansar en combate", "#cfc7b4");
-      return;
-    }
-    player.rest();
-    this.combat.reset();
-    this.lockOn.clear();
-    enemySystem.respawnAll();
-    bossSystem.resetAll();
-    player.setSpawnPoint(checkpoint.spawnPoint);
-    this.progression.checkpointId = checkpoint.id;
-    this.progression.save();
-    this.audio.play("rest");
-    hud.setPrompt(null);
-    this.input.enterMenu();
-    this.restMenu.open();
-  }
-
-  private readonly handleSaveError = (error: unknown): void => {
-    console.error("No se pudo acceder a la partida guardada:", error);
-    if (this.saveFailed) return;
-    this.saveFailed = true;
-    this.hud.showMessage("No se puede guardar la partida en este navegador", "#ff6b5e", 5);
-  };
-
-  private requestActions(): void {
-    const { input } = this;
-    const { combat } = this.player;
-    for (const weapon of WEAPON_ORDER) {
-      if (input.wasActionPressed(weapon)) combat.weapons.request(weapon);
-    }
-    if (input.wasActionPressed("nextWeapon")) combat.weapons.requestNext(1);
-    if (input.wasActionPressed("previousWeapon")) combat.weapons.requestNext(-1);
-    for (const [gameAction, action] of COMBAT_ACTIONS) {
-      if (input.wasActionPressed(gameAction)) combat.request(action);
-    }
-  }
+  private readonly handleResize = (): void => this.engine.resize();
 
   private readonly handleGamepadConnected = ({ gamepad }: GamepadEvent): void => {
-    if (gamepad.mapping === "standard") this.hud.showMessage("Mando conectado", "#f0e9d8", 2);
-    else this.hud.showMessage("Este mando no es compatible con el navegador", "#ff6b5e", 4);
+    const { hud } = this.session;
+    if (gamepad.mapping === "standard") hud.showMessage("Mando conectado", "#f0e9d8", 2);
+    else hud.showMessage("Este mando no es compatible con el navegador", "#ff6b5e", 4);
   };
-
-  private readonly handleCombatEvent = (event: CombatEvent): void => {
-    this.feedback.handle(event);
-    if (event.type === "enemyDied" && event.enemy) {
-      if (event.enemy === this.getLockedEnemy()) this.lockNextEnemy();
-      const { name, experience } = event.enemy;
-      this.progression.gain(experience);
-      const boss = this.bossSystem.bosses.find(({ id }) => id === event.enemy?.id);
-      if (boss) this.celebrateVictory(boss);
-      else this.hud.showMessage(`${name} derrotado · +${experience} de experiencia`, "#ffd98a", 2.5);
-    } else if (event.type === "playerDied") {
-      this.playerRespawnTimer = GameConfig.combat.playerRespawnSeconds;
-      this.music.stop(2);
-      this.progression.loseExperience(this.player.position);
-    }
-  };
-
-  /** La primera victoria sobre cada jefe da, además, una poción más para siempre. */
-  private celebrateVictory({ id, name, experience }: Boss): void {
-    const { progression, player, hud } = this;
-    const isFirst = progression.recordVictory(id);
-    player.combat.potions.setBonus(progression.defeatedBosses.size);
-    const reward = isFirst ? " y una poción más" : "";
-    hud.showMessage(`${name} vencido · +${experience} de experiencia${reward}`, "#ffd98a", 6);
-  }
-
-  /** Al caer el objetivo fijado, pasa al siguiente que esté combatiendo. */
-  private lockNextEnemy(): void {
-    this.lockOn.clear();
-    const next = this.enemySystem.getNearestEngaged(this.player.position);
-    if (next) this.lockOn.toggleLock(this.player.position, [next.body]);
-  }
-
-  /** El jugador vuelve al último punto de descanso y todos los enemigos reaparecen. */
-  private updateRespawn(dt: number): void {
-    const { player } = this;
-    if (!player.stats.health.isDead) return;
-    this.playerRespawnTimer -= dt;
-    if (this.playerRespawnTimer > 0) return;
-    player.respawn();
-    this.cameraController.snapTo(player.position);
-    this.combat.reset();
-    this.lockOn.clear();
-    this.enemySystem.respawnAll();
-    this.bossSystem.resetAll();
-  }
 
   public dispose(): void {
-    this.music.stop(0);
-    this.hud.dispose();
-    this.restMenu.dispose();
-    this.audio.dispose();
-    this.vfx.dispose();
-    window.removeEventListener("resize", this.onResize);
+    window.removeEventListener("resize", this.handleResize);
     window.removeEventListener("gamepadconnected", this.handleGamepadConnected);
+    for (const screen of [
+      this.mainMenu,
+      this.optionsMenu,
+      this.pauseMenu,
+      this.characterMenu,
+      this.restMenu,
+      this.deathScreen,
+      this.victoryScreen,
+      this.farewellScreen,
+    ]) {
+      screen.dispose();
+    }
+    this.fade.dispose();
+    this.session.dispose();
+    this.ambience.dispose();
+    this.audio.dispose();
     this.input.dispose();
-    this.cameraController.dispose();
     this.sceneManager.dispose();
     this.engine.dispose();
   }

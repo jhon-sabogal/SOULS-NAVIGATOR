@@ -1,7 +1,8 @@
-import { Color3, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+import { Color3, type Scene, Vector3 } from "@babylonjs/core";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { Opponent } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
+import { type OrbVisual, OrbVisuals } from "@/magic/OrbVisuals";
 import type { CharacterBody, CollisionWorld } from "@/world/CollisionWorld";
 
 export interface OrbHit {
@@ -11,7 +12,8 @@ export interface OrbHit {
 }
 
 interface Orb {
-  mesh: Mesh;
+  visual: OrbVisual;
+  position: Vector3;
   flight: { attack: AttackDefinition; enemy: Opponent; direction: Vector3; travelled: number } | null;
 }
 
@@ -20,42 +22,35 @@ const POOL_SIZE = 10;
 /** Orbes que lanzan los enemigos a distancia. Brillan en dorado: se pueden desviar con parry. */
 export class EnemyOrbs {
   private readonly orbs: Orb[];
-  private readonly material: StandardMaterial;
+  private readonly visuals: OrbVisuals;
 
   constructor(
     scene: Scene,
     private readonly collision: CollisionWorld,
   ) {
-    this.material = new StandardMaterial("enemyOrbMat", scene);
-    this.material.emissiveColor = new Color3(1, 0.85, 0.35);
-    this.material.disableLighting = true;
-    this.material.fogEnabled = false;
-    this.orbs = Array.from({ length: POOL_SIZE }, (_, index) => {
-      const mesh = MeshBuilder.CreatePolyhedron(`enemyOrb${index}`, { type: 1, size: 0.22 }, scene);
-      mesh.material = this.material;
-      mesh.isPickable = false;
-      mesh.setEnabled(false);
-      return { mesh, flight: null };
-    });
+    const style = { core: new Color3(1, 0.7, 0.08), glow: new Color3(1, 0.62, 0.1), size: 0.5, sparks: 60 };
+    this.visuals = new OrbVisuals("enemyOrb", scene, style, POOL_SIZE);
+    this.orbs = this.visuals.orbs.map((visual) => ({ visual, position: new Vector3(), flight: null }));
   }
 
   /** Compila el shader por adelantado, para que el primer orbe se vea. */
   public async prepare(): Promise<void> {
-    await this.material.forceCompilationAsync(this.orbs[0].mesh);
+    await this.visuals.prepare();
   }
 
-  /** Lanza un orbe hacia un punto y devuelve de dónde sale. */
+  /** Lanza un orbe hacia un punto y devuelve de dónde se le ve salir. */
   public launch(enemy: Opponent, attack: AttackDefinition, target: Vector3): Vector3 {
     const chest = GameConfig.combat.impactHeight;
+    const { weaponTip } = enemy;
     const origin = enemy.position.add(new Vector3(0, chest, 0));
     const direction = target.add(new Vector3(0, chest, 0)).subtractInPlace(origin).normalize();
     const orb = this.orbs.find((candidate) => !candidate.flight);
     if (orb) {
       orb.flight = { attack, enemy, direction, travelled: 0 };
-      orb.mesh.position.copyFrom(origin);
-      orb.mesh.setEnabled(true);
+      orb.position.copyFrom(origin);
+      orb.visual.show(origin, weaponTip);
     }
-    return origin;
+    return weaponTip;
   }
 
   /** `target` es null si el jugador no puede recibir golpes; los orbes lo atraviesan. */
@@ -63,20 +58,21 @@ export class EnemyOrbs {
     const hits: OrbHit[] = [];
     if (dt <= 0) return hits;
     for (const orb of this.orbs) {
-      const { flight, mesh } = orb;
+      const { flight, position: current, visual } = orb;
       if (!flight) continue;
       const { attack, enemy, direction } = flight;
       const step = (attack.orbSpeed ?? 0) * dt;
-      const from = mesh.position.clone();
+      const from = current.clone();
       const to = from.add(direction.scale(step));
       const wall = this.collision.raycast(from, to);
       const position = target && findContact(from, wall ?? to, target);
       if (position) hits.push({ attack, enemy, position });
-      mesh.position.copyFrom(to);
-      mesh.rotation.y += dt * 6;
+      current.copyFrom(to);
+      visual.move(dt, to, direction);
       flight.travelled += step;
       if (position || wall || flight.travelled >= attack.range) this.release(orb);
     }
+    this.visuals.update();
     return hits;
   }
 
@@ -86,7 +82,7 @@ export class EnemyOrbs {
 
   private release(orb: Orb): void {
     orb.flight = null;
-    orb.mesh.setEnabled(false);
+    orb.visual.hide();
   }
 }
 

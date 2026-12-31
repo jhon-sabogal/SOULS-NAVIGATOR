@@ -1,11 +1,16 @@
 import { Vector3 } from "@babylonjs/core";
+import type { AudioManager } from "@/audio/AudioManager";
+import type { SoundName } from "@/audio/sounds";
 import type { CameraController } from "@/camera/CameraController";
+import { PARRYABLE } from "@/characters/CombatLight";
 import type { CombatEvent } from "@/combat/CombatEvents";
+import type { Substance } from "@/combat/Opponent";
 import { GameConfig } from "@/core/GameConfig";
 import type { TimeController, TimeEffect } from "@/core/TimeController";
+import { SPELLS } from "@/magic/Spells";
 import type { ActionRefusal } from "@/player/PlayerCombat";
+import type { WeaponType } from "@/types";
 import type { HUD } from "@/ui/HUD";
-import type { AudioManager } from "./AudioManager";
 import type { VFXManager } from "./VFXManager";
 
 interface ImpactFeel {
@@ -14,10 +19,25 @@ interface ImpactFeel {
 }
 
 const REFUSAL_MESSAGES: Partial<Record<ActionRefusal, string>> = {
-  needsWand: "Necesitas la varita (3)",
+  needsWand: "Necesitas la varita",
   noPotions: "No quedan pociones: descansa para rellenarlas",
   fullHealth: "Ya tienes toda la vida",
   ultimateNotReady: "La definitiva aún no está cargada",
+  noTarget: "No hay enemigos cerca para la definitiva",
+};
+
+const DRAW_SOUNDS: Record<WeaponType, SoundName> = {
+  greatsword: "drawGreatsword",
+  rapier: "drawRapier",
+  wand: "drawWand",
+};
+
+/** Lo que se suma al golpe según de qué esté hecho el que lo recibe. */
+const SUBSTANCE_SOUNDS: Record<Substance, SoundName | null> = {
+  flesh: null,
+  metal: "armorHit",
+  stone: "stoneHit",
+  ghost: "ghostHit",
 };
 
 /**
@@ -40,28 +60,36 @@ export class CombatFeedback {
 
     switch (event.type) {
       case "swing":
-        if (event.enemy?.isBoss) audio.play(event.enemy.isMassive ? "colossalSwing" : "bladeSwing");
-        else audio.play(isHeavy ? "swingHeavy" : "swingLight");
+        if (event.weapon === "greatsword") audio.play("swingGreatsword", { power: isHeavy ? 1 : 0.3 });
+        else audio.play(event.attack?.isThrust ? "thrustRapier" : "swingRapier");
         break;
       case "dodge":
         audio.play("dodge");
         break;
       case "weaponSwitch":
-        audio.play("switch");
+        if (event.weapon) audio.play(DRAW_SOUNDS[event.weapon]);
         break;
       case "actionRefused": {
-        audio.play("refused");
+        audio.play(event.refusal === "exhausted" ? "breathless" : "refused");
         const text = event.refusal && REFUSAL_MESSAGES[event.refusal];
         if (text) hud.showMessage(text, "#cfc7b4");
+        if (event.refusal === "exhausted") hud.deny("stamina");
+        else if (event.refusal === "noPotions") hud.deny("potion");
         break;
       }
       case "spellCast":
+        if (event.enemy) {
+          vfx.playFlash(position, PARRYABLE, 0.9);
+          audio.play("orbCast", { position });
+          break;
+        }
+        if (event.spell) vfx.playFlash(position, SPELLS[event.spell].light, isHeavy ? 1.5 : 1);
         if (event.spell === "projectile") audio.play("arcane");
         else if (event.spell === "fire") audio.play("fireCast");
         break;
       case "fireExplosion":
         vfx.playImpact("fire", position);
-        audio.play("explosion");
+        audio.play("explosion", { position });
         this.feel(feedback.heavyHit);
         break;
       case "lightningBolt":
@@ -70,7 +98,7 @@ export class CombatFeedback {
         break;
       case "burnTick":
         vfx.playImpact("burn", position);
-        audio.play("burn");
+        audio.play("burn", { position });
         break;
       case "playerHealed":
         vfx.playImpact("heal", position);
@@ -82,7 +110,6 @@ export class CombatFeedback {
         break;
       case "ultimateReady":
         audio.play("ultimateReady");
-        hud.showMessage("Definitiva lista (R)", "#ffd35c", 1.5);
         break;
       case "ultimateStart":
         audio.play("ultimateStart");
@@ -94,11 +121,14 @@ export class CombatFeedback {
         break;
       case "unparryableWarning":
         // Cada jefe tiene su propio aviso, que lanza BossFeedback.
-        if (!event.enemy?.isBoss) audio.play("warning");
+        if (!event.enemy?.isBoss) audio.play("warning", { position, seconds: 0.6 });
+        break;
+      case "parryStart":
+        audio.play("guard");
         break;
       case "enemyProtected":
         vfx.playImpact("protected", position);
-        audio.play("protected");
+        audio.play("protected", { position });
         break;
       case "enemyHit":
         this.playHit(event);
@@ -107,6 +137,7 @@ export class CombatFeedback {
       case "enemyCriticalHit":
         vfx.playImpact("critical", position);
         audio.play("critical");
+        this.playSubstance(event);
         this.feel(feedback.criticalHit);
         hud.showMessage("Golpe crítico", "#ffd98a");
         break;
@@ -128,30 +159,34 @@ export class CombatFeedback {
       case "playerHit":
         this.hurt(event);
         break;
-      case "enemyDied":
-        if (!event.enemy?.isBoss) audio.play("enemyDeath");
-        break;
       case "playerDied":
         audio.play("playerDeath");
-        hud.showMessage("Has muerto", "#c23b3b", combat.playerRespawnSeconds);
         break;
     }
   }
 
   /** La explosión y el rayo ya tienen su propio efecto; aquí solo se añade el del impacto. */
-  private playHit({ position, isHeavy, spell }: CombatEvent): void {
+  private playHit(event: CombatEvent): void {
+    const { position, isHeavy, spell, weapon, attack } = event;
     if (spell === "projectile") {
       this.vfx.playImpact("arcane", position);
-      this.audio.play("arcaneHit");
+      this.audio.play("arcaneHit", { position });
     } else if (!spell) {
       this.vfx.playImpact("hit", position);
-      this.audio.play(isHeavy ? "hitHeavy" : "hitLight");
+      if (weapon === "greatsword") this.audio.play("hitHeavy", { position, power: isHeavy ? 1 : 0.2 });
+      else this.audio.play(attack?.isThrust ? "hitThrust" : "hitLight", { position });
+      this.playSubstance(event);
     }
+  }
+
+  private playSubstance({ enemy, position, isHeavy }: CombatEvent): void {
+    const sound = enemy && SUBSTANCE_SOUNDS[enemy.substance];
+    if (sound) this.audio.play(sound, { position, power: isHeavy ? 0.9 : 0.25 });
   }
 
   private hurt({ position, isHeavy }: CombatEvent): void {
     this.vfx.playImpact("hurt", position);
-    this.audio.play("hurt");
+    this.audio.play("hurt", { power: isHeavy ? 1 : 0.3 });
     this.feel(isHeavy ? GameConfig.feedback.heavyHurt : GameConfig.feedback.lightHurt);
   }
 

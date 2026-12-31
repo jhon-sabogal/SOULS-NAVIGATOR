@@ -1,12 +1,14 @@
 import { Vector3 } from "@babylonjs/core";
 import { AttackRunner } from "@/combat/AttackRunner";
 import type { AttackDefinition } from "@/combat/AttackTypes";
+import { CombatRhythm } from "@/combat/CombatRhythm";
 import { DodgeSystem } from "@/combat/DodgeSystem";
 import { ParrySystem } from "@/combat/ParrySystem";
 import { UltimateSystem } from "@/combat/UltimateSystem";
 import { GameConfig } from "@/core/GameConfig";
 import { DRINK_POTION, PotionSystem } from "@/magic/PotionSystem";
 import { SpellSystem } from "@/magic/SpellSystem";
+import type { WeaponType } from "@/types";
 import type { PlayerStats } from "./PlayerStats";
 import { PlayerWeapons } from "./PlayerWeapons";
 
@@ -15,7 +17,21 @@ type AttackAction = "light" | "heavy" | "ultimate" | "electricity" | "heal" | "p
 export type CombatAction = AttackAction | "parry" | "dodge";
 
 /** Por qué no se pudo hacer lo pedido. */
-export type ActionRefusal = "needsWand" | "cooldown" | "fullHealth" | "ultimateNotReady" | "noPotions";
+export type ActionRefusal =
+  | "needsWand"
+  | "cooldown"
+  | "fullHealth"
+  | "ultimateNotReady"
+  | "noTarget"
+  | "noPotions"
+  | "exhausted";
+
+interface BufferedAction {
+  action: CombatAction;
+  timeLeft: number;
+  /** Arma con la que se quería hacer. */
+  weapon: WeaponType;
+}
 
 /**
  * Acciones de combate del jugador: ataques, hechizos, definitiva, pociones, parry, esquiva y cambio de arma.
@@ -27,16 +43,29 @@ export class PlayerCombat {
   public readonly dodge = new DodgeSystem();
   public readonly weapons = new PlayerWeapons();
   public readonly spells = new SpellSystem();
-  public readonly ultimate = new UltimateSystem();
+  /** Cada arma carga la suya; cambiar de arma no las toca. */
+  public readonly ultimates: Record<WeaponType, UltimateSystem> = {
+    greatsword: new UltimateSystem(),
+    rapier: new UltimateSystem(),
+    wand: new UltimateSystem(),
+  };
+  public readonly rhythm = new CombatRhythm();
   public readonly potions = new PotionSystem();
+  /** Hay algún enemigo a tiro de la definitiva; lo actualiza CombatSystem. */
+  public hasTargetNearby = false;
   private staggerTime = 0;
-  private buffered: { action: CombatAction; timeLeft: number } | null = null;
+  private buffered: BufferedAction | null = null;
   private refusal: ActionRefusal | null = null;
   private comboIndex = 0;
   /** Tiempo que queda para continuar el combo tras terminar un ataque. */
   private comboTime = 0;
 
   constructor(private readonly stats: PlayerStats) {}
+
+  /** Definitiva del arma equipada. */
+  public get ultimate(): UltimateSystem {
+    return this.ultimates[this.weapons.active.type];
+  }
 
   public get isStaggered(): boolean {
     return this.staggerTime > 0;
@@ -105,7 +134,8 @@ export class PlayerCombat {
   }
 
   public request(action: CombatAction): void {
-    this.buffered = { action, timeLeft: GameConfig.combat.inputBufferSeconds };
+    const { inputBufferSeconds } = GameConfig.combat;
+    this.buffered = { action, timeLeft: inputBufferSeconds, weapon: this.weapons.requested };
   }
 
   /** `direction` y `facing` son el movimiento pedido y la orientación actuales, para la esquiva. */
@@ -121,6 +151,7 @@ export class PlayerCombat {
     this.dodge.update(dt);
     this.spells.update(dt);
     this.stats.stamina.update(dt);
+    this.rhythm.update(dt);
     this.updateCombo(dt);
 
     this.weapons.update(this.canAct);
@@ -128,6 +159,9 @@ export class PlayerCombat {
       // Corta la recuperación del arma anterior, para que el cambio se note al instante.
       this.attack.cancel();
       this.comboIndex = 0;
+      // Pedida con el arma anterior: con la nueva saldría otra definitiva sin querer.
+      const { buffered, weapons } = this;
+      if (buffered?.action === "ultimate" && buffered.weapon !== weapons.active.type) this.buffered = null;
     }
     this.updateBuffer(dt, direction, facing);
   }
@@ -148,7 +182,8 @@ export class PlayerCombat {
   /** Vuelve al estado inicial tras morir; se conserva el arma elegida. */
   public reset(): void {
     this.rest();
-    this.ultimate.reset();
+    this.rhythm.break();
+    for (const ultimate of Object.values(this.ultimates)) ultimate.reset();
   }
 
   private interrupt(): void {
@@ -190,7 +225,10 @@ export class PlayerCombat {
     if (action === "parry" || action === "dodge") {
       const cost =
         action === "parry" ? GameConfig.combat.parryStaminaCost : GameConfig.dodge.staminaCost;
-      if (!stamina.trySpend(cost)) return;
+      if (!stamina.trySpend(cost)) {
+        this.refusal = "exhausted";
+        return;
+      }
       this.cancelPrevious();
       if (action === "parry") this.parry.start();
       else this.dodge.start(direction, facing);
@@ -200,7 +238,10 @@ export class PlayerCombat {
     const attack = this.getAttack(action);
     this.refusal = this.getRefusal(action, attack);
     if (!attack || this.refusal) return;
-    if (!this.tryPay(action, attack)) return;
+    if (!this.tryPay(action, attack)) {
+      this.refusal = "exhausted";
+      return;
+    }
     this.cancelPrevious();
     this.attack.start(attack);
     this.comboIndex =
@@ -231,7 +272,10 @@ export class PlayerCombat {
     attack: AttackDefinition | undefined,
   ): ActionRefusal | null {
     if (!attack) return "needsWand";
-    if (action === "ultimate") return this.ultimate.isReady ? null : "ultimateNotReady";
+    if (action === "ultimate") {
+      if (!this.ultimate.isReady) return "ultimateNotReady";
+      return this.hasTargetNearby ? null : "noTarget";
+    }
     if (attack.spell && this.spells.getCooldown(attack.spell) > 0) return "cooldown";
     if (action !== "heal" && action !== "potion") return null;
     if (action === "potion" && this.potions.remaining === 0) return "noPotions";

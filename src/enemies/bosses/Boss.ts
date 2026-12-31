@@ -1,18 +1,20 @@
 import { Mesh, type Scene, type ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import { Footing } from "@/characters/Footing";
+import { HumanoidAnimator, type Motion } from "@/characters/HumanoidAnimator";
+import { HumanoidRig } from "@/characters/HumanoidRig";
+import type { ClipKey } from "@/characters/Pose";
 import { AttackRunner } from "@/combat/AttackRunner";
 import { BurnStatus } from "@/combat/BurnStatus";
 import { HealthSystem } from "@/combat/HealthSystem";
 import type { Opponent } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
+import { randomBetween } from "@/core/MathUtils";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { BossAI } from "./BossAI";
 import { BossEffects } from "./BossEffects";
 import type { BossDefinition, BossImpact, BossManeuver, BossPhase, BossStep, BossStrike } from "./BossTypes";
-import { KnightAnimator, type KnightMotion } from "./KnightAnimator";
 import { createKnightModel, KNIGHT_PROPORTIONS, type KnightModel } from "./KnightModels";
-import type { ClipKey } from "./KnightPose";
-import { KnightRig } from "./KnightRig";
 
 /**
  * - `dormant`: espera en su arena.
@@ -26,7 +28,8 @@ export type BossMode =
 
 /** Momentos que se acompañan con sonido, efectos y cámara. */
 export type BossSignal =
-  | "awaken" | "fight" | "footstep" | "dash" | "leap" | "chargeSpecial" | "releaseSpecial"
+  | "awaken" | "fight" | "breath" | "footstep" | "dash" | "leap"
+  | "windup" | "swing" | "chargeSpecial" | "releaseSpecial"
   | "transition" | "burst" | "phaseTwo" | "death" | "swordDrop" | "collapse" | "vanish"
   | BossImpact;
 
@@ -47,8 +50,8 @@ interface ActiveManeuver {
 }
 
 const STRIDES = {
-  swiftKnight: { length: 0.19, lift: 0.1, maxCadence: 2.7 },
-  colossalKnight: { length: 0.13, lift: 0.075, maxCadence: 1.35 },
+  swiftKnight: { length: 0.2, lift: 0.07, runLift: 0.15, maxCadence: 2.7, sway: 1.5 },
+  colossalKnight: { length: 0.13, lift: 0.07, maxCadence: 1.35, sway: 3 },
 };
 
 /** Momento de la transición en que estalla la energía. */
@@ -59,6 +62,11 @@ const ADVANCE_GAP = 0.25;
 /** Tras un aturdimiento, tiempo en que no se le puede volver a aturdir. */
 const STUN_RESISTANCE_SECONDS = 10;
 const CORPSE_SECONDS = 3;
+/** Largo y medio ancho del cuerpo tendido, en fracciones de su altura. */
+const CORPSE_LENGTH = 0.8;
+const CORPSE_GIRTH = 0.36;
+/** Metros por segundo a los que aparta a quien tiene debajo. */
+const CORPSE_PUSH_SPEED = 3.2;
 const VANISH_SECONDS = 1.6;
 const ACTIVE_DISTANCE = 110;
 /** El ataque especial no sale nada más cambiar de fase. */
@@ -74,6 +82,7 @@ const FIRST_SPECIAL_DELAY = 7;
 export class Boss implements Opponent {
   public readonly id: string;
   public readonly isBoss = true;
+  public readonly substance = "metal";
   public readonly health: HealthSystem;
   public readonly attack = new AttackRunner();
   public readonly burn = new BurnStatus();
@@ -84,14 +93,17 @@ export class Boss implements Opponent {
   public isConquered = false;
   private isRematch = false;
   private readonly model: TransformNode;
-  private readonly rig: KnightRig;
+  private readonly rig: HumanoidRig;
   private readonly visual: KnightModel;
-  private readonly animator: KnightAnimator;
+  private readonly animator: HumanoidAnimator;
   private readonly effects: BossEffects;
+  private readonly footing: Footing;
   private readonly motor: CharacterMotor;
   private readonly ai: BossAI;
   private currentMode: BossMode = "dormant";
   private currentPhase: BossPhase = 1;
+  /** El cuerpo no se deshace mientras sea true. */
+  public holdsCorpse = false;
   private stateTime = 0;
   private queue: BossStep[] = [];
   private strike: BossStrike | null = null;
@@ -103,6 +115,7 @@ export class Boss implements Opponent {
   private hitFlashTime = 0;
   private retreatCooldown = 0;
   private reactionTime = 0;
+  private breathTime = 0;
   private strafeTime = 0;
   private strafeSide: 1 | -1 = 1;
   private actionCount = 0;
@@ -138,12 +151,17 @@ export class Boss implements Opponent {
     this.model = new TransformNode(`${id}Model`, scene);
     this.model.parent = this.body;
     this.model.position.y = -height / 2;
-    this.rig = new KnightRig(id, scene, this.model, { height, ...KNIGHT_PROPORTIONS[id] });
+    this.rig = new HumanoidRig(id, scene, this.model, { height, ...KNIGHT_PROPORTIONS[id] });
     this.visual = createKnightModel(id, id, scene, this.rig);
     for (const mesh of this.visual.armor) shadowGenerator.addShadowCaster(mesh, false);
     shadowGenerator.addShadowCaster(this.visual.cape.mesh, false);
-    this.animator = new KnightAnimator(this.rig, stances[1], STRIDES[id], (side) =>
-      this.signal("footstep", this.rig.bones[`foot${side}`].getAbsolutePosition()),
+    this.footing = new Footing(collision, this.position, () => this.facing);
+    this.animator = new HumanoidAnimator(
+      this.rig,
+      stances[1],
+      STRIDES[id],
+      (side) => this.signal("footstep", this.rig.bones[`foot${side}`].getAbsolutePosition()),
+      (x, z) => (this.jumpHeight > 0 ? 0 : this.footing.getGround(x, z)),
     );
     this.effects = new BossEffects(scene, this.definition, this.rig, this.visual);
     this.reset();
@@ -156,6 +174,11 @@ export class Boss implements Opponent {
   public get experience(): number {
     const { experience } = this.definition;
     return Math.round(experience * (this.isRematch ? GameConfig.boss.rematchExperienceRatio : 1));
+  }
+
+  public get weaponTip(): Vector3 {
+    const { weapon } = this.rig.bones;
+    return Vector3.TransformCoordinates(new Vector3(0, 0, this.visual.blade.to), weapon.computeWorldMatrix(true));
   }
 
   public get height(): number {
@@ -203,9 +226,19 @@ export class Boss implements Opponent {
     );
   }
 
+  /** Ha terminado de caer y su cuerpo sigue en la arena. */
+  public get hasFallen(): boolean {
+    return this.currentMode === "dying" && this.stateTime >= this.definition.deathSeconds;
+  }
+
   /** El combate está en marcha, desde que despierta hasta que cae. */
   public get isEngaged(): boolean {
     return !["dormant", "dying", "defeated"].includes(this.currentMode);
+  }
+
+  /** Golpe que está dando. */
+  public get currentStrike(): BossStrike | null {
+    return this.strike;
   }
 
   /** Le quedan golpes de la combinación que un parry ha interrumpido. */
@@ -351,7 +384,15 @@ export class Boss implements Opponent {
       this.needsRest = false;
       this.ai.rest(this.currentPhase);
     }
+    this.breathe(dt);
     this.moveFreely(dt, playerPosition, isPlayerAttacking);
+  }
+
+  private breathe(dt: number): void {
+    this.breathTime -= dt;
+    if (this.breathTime > 0) return;
+    this.breathTime = randomBetween(GameConfig.enemy.breathSeconds);
+    this.signal("breath");
   }
 
   /** Continúa el patrón; los pasos que ya no tienen sentido lo dan por terminado. */
@@ -378,7 +419,7 @@ export class Boss implements Opponent {
     this.attack.start(
       attack.windupSeconds >= minWindup ? attack : { ...attack, windupSeconds: minWindup },
     );
-    if (!attack.isParryable) this.signal("chargeSpecial");
+    this.signal(attack.isParryable ? "windup" : "chargeSpecial");
   }
 
   /** Instante dentro del golpe: 0-1 preparación, 1-2 golpe, 2-3 recuperación. */
@@ -394,6 +435,7 @@ export class Boss implements Opponent {
     if (time < strike.lockAt && playerPosition) this.turnTowards(playerPosition, strike.turnRate * dt);
 
     if (this.attack.newHits > 0) {
+      this.signal("swing");
       if (strike.impact) this.signal(strike.impact, this.getImpactPoint(strike));
       if (!strike.attack.isParryable && strike.impact !== "cataclysm") this.signal("releaseSpecial");
     }
@@ -548,13 +590,15 @@ export class Boss implements Opponent {
     const progress = this.stateTime / deathSeconds;
     if (!this.hasDropped && progress >= states.swordDropAt) {
       this.hasDropped = true;
-      this.rig.dropSword();
-      this.signal("swordDrop", this.rig.bones.sword.getAbsolutePosition());
+      this.rig.dropWeapon();
+      this.signal("swordDrop", this.rig.bones.weapon.getAbsolutePosition());
     }
     if (!this.hasCollapsed && progress >= COLLAPSE_AT[id]) {
       this.hasCollapsed = true;
       this.signal("collapse");
     }
+    // Mientras dura la pantalla de victoria, el cuerpo sigue en la arena.
+    if (this.holdsCorpse) this.stateTime = Math.min(this.stateTime, deathSeconds + CORPSE_SECONDS);
     if (this.stateTime >= deathSeconds + CORPSE_SECONDS + VANISH_SECONDS) {
       this.signal("vanish");
       this.showRemains();
@@ -562,12 +606,13 @@ export class Boss implements Opponent {
   }
 
   private prepareFight(): void {
+    this.holdsCorpse = false;
     this.health.minimum = 0;
     this.health.reset();
     this.health.minimum = this.health.max / 2;
     this.currentPhase = 1;
     this.clearState();
-    this.rig.holdSword();
+    this.rig.holdWeapon();
     this.animator.setStance(this.definition.stances[1]);
     this.animator.snap(this.definition.states.dormant);
     this.setBodyVisible(true);
@@ -576,11 +621,12 @@ export class Boss implements Opponent {
 
   /** Solo queda el arma, clavada en el centro de la arena. */
   private showRemains(): void {
+    this.holdsCorpse = false;
     this.health.minimum = 0;
     this.health.takeDamage(Infinity);
     this.clearState();
     this.setBodyVisible(false);
-    this.rig.plantSword(this.visual.blade.to);
+    this.rig.plantWeapon(this.visual.blade.to);
     this.enter("defeated");
   }
 
@@ -606,14 +652,15 @@ export class Boss implements Opponent {
     this.previousPosition.copyFrom(this.home);
     this.body.rotation.set(0, this.homeFacing, 0);
     this.motor.reset();
+    this.footing.reset();
     this.effects.reset();
     this.syncPosition();
   }
 
   private setBodyVisible(isVisible: boolean): void {
-    const sword = this.rig.bones.sword;
+    const { weapon } = this.rig.bones;
     for (const bone of Object.values(this.rig.bones)) {
-      if (bone !== sword) bone.setEnabled(isVisible);
+      if (bone !== weapon) bone.setEnabled(isVisible);
     }
     this.visual.cape.mesh.setEnabled(isVisible);
   }
@@ -622,6 +669,31 @@ export class Boss implements Opponent {
     this.currentMode = mode;
     this.stateTime = 0;
     this.actionCount++;
+  }
+
+  /** Centro del cuerpo tendido: cae de bruces, hacia delante. */
+  public get corpseCenter(): Vector3 {
+    const reach = this.height * CORPSE_LENGTH * 0.5;
+    return this.position.add(new Vector3(Math.sin(this.facing) * reach, 0, Math.cos(this.facing) * reach));
+  }
+
+  /** El cuerpo ocupa sitio al caer: aparta poco a poco a quien tenga debajo, sin tirarlo ni frenarlo. */
+  public pushFromCorpse(position: Vector3, dt: number): void {
+    if (this.currentMode !== "dying") return;
+    const [sin, cos] = [Math.sin(this.facing), Math.cos(this.facing)];
+    const x = position.x - this.position.x;
+    const z = position.z - this.position.z;
+    const along = Math.min(this.height * CORPSE_LENGTH, Math.max(0, x * sin + z * cos));
+    const awayX = x - sin * along;
+    const awayZ = z - cos * along;
+    const distance = Math.hypot(awayX, awayZ);
+    const gap = this.height * CORPSE_GIRTH - distance;
+    if (gap <= 0) return;
+    const step = Math.min(gap, CORPSE_PUSH_SPEED * dt);
+    // Justo en el eje cualquier lado sirve.
+    const [nx, nz] = distance > 0.05 ? [awayX / distance, awayZ / distance] : [cos, -sin];
+    position.x += nx * step;
+    position.z += nz * step;
   }
 
   // --- Movimiento --------------------------------------------------------------------------------
@@ -662,17 +734,12 @@ export class Boss implements Opponent {
   private present(dt: number): void {
     this.syncPosition();
     if (this.currentMode !== "defeated") {
-      const forwardX = Math.sin(this.facing);
-      const forwardZ = Math.cos(this.facing);
-      const vx = (this.position.x - this.previousPosition.x) / dt;
-      const vz = (this.position.z - this.previousPosition.z) / dt;
-      const forward = vx * forwardX + vz * forwardZ;
-      const sideways = vx * forwardZ - vz * forwardX;
       const isRushing = this.maneuver?.step.move === "rush";
       const isPlanted = this.strike !== null || (this.maneuver !== null && !isRushing);
-      this.animator.update(dt, this.getMotion(), { forward, sideways, isPlanted });
-      if (this.hasDropped) this.rig.updateDroppedSword(dt);
-      this.visual.cape.update(dt, forward, sideways);
+      const gait = this.footing.measure(dt, isPlanted);
+      this.animator.update(dt, this.getMotion(), gait);
+      if (this.hasDropped) this.rig.updateDroppedWeapon(dt);
+      this.visual.cape.update(dt, gait.forward, gait.sideways);
     }
     const { attack, strike } = this;
     this.effects.update(dt, {
@@ -703,9 +770,9 @@ export class Boss implements Opponent {
     return 0;
   }
 
-  private getMotion(): KnightMotion {
+  private getMotion(): Motion {
     const { states, awakenSeconds, transitionSeconds, deathSeconds } = this.definition;
-    const play = (keys: readonly ClipKey[] | null, at: number): KnightMotion => ({
+    const play = (keys: readonly ClipKey[] | null, at: number): Motion => ({
       id: `${this.currentMode}${this.actionCount}`,
       keys,
       at,

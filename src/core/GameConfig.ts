@@ -14,39 +14,68 @@ export const GameConfig = {
     maxScaling: 2,
     maxLoadingMilliseconds: 15000,
   },
-  scene: {
-    // Día claro de fantasía: cielo intenso y bruma ligera que solo suaviza el horizonte.
-    skyTopColor: { r: 0.16, g: 0.42, b: 0.86 },
-    skyHorizonColor: { r: 0.72, g: 0.88, b: 0.95 },
-    skyDiameter: 3400,
-    /** Exponencial al cuadrado: a 200 m se conserva casi todo el color. */
-    fogDensity: 0.0018,
+  /** Lo que cambia con la calidad elegida en Opciones. */
+  quality: {
+    low: {
+      shadowMapSize: 1024,
+      /** Lado del cuadrado con sombras alrededor del jugador, en metros. */
+      shadowAreaSize: 60,
+      /** Parte de la distancia normal a la que se ve la vegetación. */
+      vegetationReach: 0.5,
+      hasSurfaceDetail: false,
+      hasMist: false,
+      /** Si los fuegos iluminan lo que tienen alrededor. */
+      hasFireLight: false,
+      /** Cantidad de partículas del aire. */
+      particles: 0.4,
+      /** Píxeles dibujados por cada píxel de la interfaz, como mucho. */
+      maxPixelRatio: 1,
+    },
+    medium: {
+      shadowMapSize: 2048,
+      shadowAreaSize: 80,
+      vegetationReach: 0.8,
+      hasSurfaceDetail: true,
+      hasMist: true,
+      hasFireLight: true,
+      particles: 0.75,
+      maxPixelRatio: 1.25,
+    },
+    high: {
+      shadowMapSize: 2048,
+      shadowAreaSize: 90,
+      vegetationReach: 1,
+      hasSurfaceDetail: true,
+      hasMist: true,
+      hasFireLight: true,
+      particles: 1,
+      maxPixelRatio: 2,
+    },
   },
+  scene: {
+    skyDiameter: 3400,
+  },
+  /** Los colores y las intensidades de cada zona están en world/environment/Moods.ts. */
   lighting: {
     hemiDirection: { x: 0, y: 1, z: 0 },
-    hemiIntensity: 0.78,
-    hemiDiffuse: { r: 0.82, g: 0.9, b: 1 },
-    hemiGround: { r: 0.5, g: 0.47, b: 0.52 },
     sunDirection: { x: 0.42, y: -0.72, z: 0.55 },
-    // StandardMaterial satura la luz total en 1: si sol + ambiente lo superan de sobra, no se ven las sombras.
-    sunIntensity: 0.66,
-    sunDiffuse: { r: 1, g: 0.93, b: 0.78 },
-    sunSpecular: { r: 1, g: 0.94, b: 0.82 },
-    shadowMapSize: 2048,
-    shadowDarkness: 0.15,
     shadowBias: 0.004,
     shadowNormalBias: 0.03,
-    /** Lado del cuadrado con sombras alrededor del jugador. */
-    shadowAreaSize: 90,
-    /** Metros que avanza el jugador antes de recolocarlo. */
+    /** Metros que avanza el jugador antes de recolocar las sombras. */
     shadowUpdateDistance: 6,
     sunDistance: 90,
+    /** Rapidez con que cambia la luz al pasar de zona y al empezar un combate contra un jefe. */
+    zoneRate: 0.45,
+    bossRate: 1.4,
   },
   player: {
     maxHealth: 100,
     maxStamina: 100,
     staminaRegenRate: 25,
     staminaRegenDelay: 0.7,
+    /** Correr solo cansa en combate; por segundo, y lo que tarda en empezar a recuperarse al parar. */
+    staminaRunCost: 10,
+    staminaRunRegenDelay: 0.35,
     /** Fracción de stamina que hay que recuperar para salir del agotamiento. */
     exhaustionRecoveryRatio: 0.3,
     walkSpeed: 5,
@@ -75,7 +104,6 @@ export const GameConfig = {
     inputBufferSeconds: 0.25,
     parryMoveMultiplier: 0.3,
     maxHitHeightDifference: 1.5,
-    playerRespawnSeconds: 2.5,
     /** Avance de la recuperación (0 a 1) a partir del cual se puede encadenar otra acción. */
     recoveryCancelRatio: 0.55,
     /** Tiempo tras un ataque normal en el que el siguiente continúa el combo. */
@@ -94,9 +122,10 @@ export const GameConfig = {
   progression: {
     /** Coste del nivel 2 y cuánto se multiplica en cada nivel. */
     baseCost: 100,
-    costGrowth: 1.15,
+    costGrowth: 1.12,
     maxPointsPerAttribute: 20,
-    gainPerPoint: { health: 10, stamina: 6 },
+    /** `power` es el daño añadido del arma; `defense` divide el daño recibido entre 1 + puntos × valor. */
+    gainPerPoint: { health: 10, stamina: 6, staminaRegen: 0.5, power: 0.03, defense: 0.025 },
     /** Distancia a la que se recoge la experiencia perdida. */
     recoverDistance: 1.6,
   },
@@ -113,6 +142,10 @@ export const GameConfig = {
     maxCharge: 100,
     chargePerDamage: 0.2,
     chargePerParry: 15,
+    /** Encadenar golpes y parries sin recibir daño carga más deprisa, hasta este factor. */
+    rhythm: { stepBonus: 0.1, maxBonus: 0.5, seconds: 2.5 },
+    /** Sin enemigos a esta distancia no se activa, para no gastarla por error. */
+    maxEnemyDistance: 16,
   },
   /** Los costes, daños y enfriamientos de cada hechizo están en magic/Spells.ts. */
   magic: {
@@ -146,8 +179,12 @@ export const GameConfig = {
     /** Tiempo bloqueado por un obstáculo antes de rodearlo, y lo que dura el rodeo. */
     stuckSeconds: 0.25,
     sidestepSeconds: 0.7,
-    deathFallSeconds: 0.5,
-    corpseSeconds: 1.6,
+    /** Lo que tarda en caer, en desaparecer del todo y, de eso, en hundirse en el suelo. */
+    deathFallSeconds: 1.15,
+    corpseSeconds: 3,
+    vanishSeconds: 0.9,
+    /** Segundos entre una respiración o gruñido y el siguiente; también los jefes. */
+    breathSeconds: { min: 3.5, max: 7 },
   },
   /** Comportamiento común de los jefes; lo propio de cada uno está en enemies/bosses. */
   boss: {
@@ -162,8 +199,6 @@ export const GameConfig = {
     /** Parte de la experiencia que da vencerlo de nuevo. */
     rematchExperienceRatio: 0.25,
     challengeReach: 3,
-    /** Cuánto se oscurece el ambiente durante el combate, de 0 a 1. */
-    gloom: 0.75,
   },
   /** Efecto de cada impacto sobre el tiempo y la cámara (sacudida en metros). */
   feedback: {
@@ -183,6 +218,8 @@ export const GameConfig = {
       time: { scale: 0.05, holdSeconds: 0.14, recoverySeconds: 0.15 },
       shake: { intensity: 0.22, seconds: 0.45 },
     },
+    /** Golpe de un enemigo contra el suelo, con toda la fuerza y a los pies del jugador. */
+    enemyImpact: { intensity: 0.2, seconds: 0.35, reach: 14 },
     parry: {
       time: { scale: 0.1, holdSeconds: 0.12, recoverySeconds: 0.3 },
       shake: { intensity: 0.09, seconds: 0.22 },
@@ -223,10 +260,21 @@ export const GameConfig = {
     lookSpeedY: 2.1,
   },
   audio: {
-    masterVolume: 0.9,
-    musicVolume: 0.5,
-    /** Volumen de la música mientras un jefe avisa de su ataque especial. */
-    duckRatio: 0.3,
+    /** Volumen de la música mientras suena algo que hay que oír, como un parry o un aviso. */
+    duckRatio: 0.35,
+  },
+  /** Toma del menú principal, en metros. */
+  menuCamera: {
+    position: { x: -46, y: 6.5, z: -210 },
+    target: { x: -44, y: 36, z: 20 },
+    fov: 0.88,
+    /** Vaivén lento, desplazamiento con el ratón y con cada opción. */
+    sway: 1.6,
+    parallax: 5,
+    optionStep: 1.8,
+    rate: 2.2,
+    /** Metros hacia delante en los que se centran sombras y partículas. */
+    viewpointDistance: 22,
   },
   camera: {
     alpha: -Math.PI / 2,

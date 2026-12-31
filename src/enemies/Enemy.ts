@@ -1,35 +1,30 @@
-import {
-  Color3,
-  Mesh,
-  Scene,
-  ShadowGenerator,
-  StandardMaterial,
-  TransformNode,
-  Vector3,
-} from "@babylonjs/core";
+import { Mesh, type Scene, type ShadowGenerator, Vector3 } from "@babylonjs/core";
+import { Footing } from "@/characters/Footing";
+import type { TrailSource } from "@/characters/WeaponTrail";
 import { AttackRunner } from "@/combat/AttackRunner";
 import { BurnStatus } from "@/combat/BurnStatus";
-import { FighterAnimator } from "@/combat/FighterAnimator";
 import { HealthSystem } from "@/combat/HealthSystem";
-import type { Opponent } from "@/combat/Opponent";
+import type { Opponent, Substance } from "@/combat/Opponent";
 import { CharacterMotor } from "@/core/CharacterMotor";
 import { GameConfig } from "@/core/GameConfig";
-import { damp, lerpAngle } from "@/core/MathUtils";
+import { damp, lerpAngle, randomBetween } from "@/core/MathUtils";
 import type { CollisionWorld } from "@/world/CollisionWorld";
 import { EnemyAI, type EnemyState } from "./EnemyAI";
 import type { EnemyBehavior, EnemyDefinition, EnemyType } from "./EnemyCatalog";
-import { createEnemyModel, type EnemyModel } from "./EnemyModels";
+import type { EnemyStrike } from "./EnemyClips";
+import type { EnemyModelFactory } from "./EnemyModels";
+import { EnemyVisual } from "./EnemyVisual";
 
-const PARRYABLE_GLOW = new Color3(0.75, 0.6, 0.15);
-const UNPARRYABLE_GLOW = new Color3(1, 0.05, 0.05);
-const VULNERABLE_GLOW = new Color3(0.1, 0.55, 0.8);
-const STUNNED_GLOW = new Color3(0.4, 0.3, 0.75);
-const BURNING_GLOW = new Color3(0.35, 0.12, 0.02);
-const HIT_GLOW = new Color3(0.8, 0.8, 0.8);
+/** Momentos que se acompañan con sonido, efectos y cámara. */
+export type EnemySignal =
+  | "notice" | "breath" | "footstep" | "windup" | "swing" | "impact" | "death" | "collapse";
+
+/** `power`, de 0 a 1, es la fuerza del golpe o el peso del que pisa o cae. */
+export type EnemySignalHandler = (enemy: Enemy, signal: EnemySignal, position: Vector3, power: number) => void;
 
 /**
  * Enemigo común: persigue al jugador, lo ataca con un patrón fijo y vuelve a su sitio si lo pierde.
- * Lo que distingue a cada arquetipo está en EnemyCatalog y EnemyModels.
+ * Lo que distingue a cada arquetipo está en EnemyCatalog, EnemyModels y EnemyClips.
  * El color avisa de su estado: dorado = admite parry, rojo = no lo admite, azul = vulnerable,
  * violeta = aturdido.
  */
@@ -52,14 +47,15 @@ export class Enemy implements Opponent {
   private readonly isAmbusher: boolean;
   private readonly motor: CharacterMotor;
   private readonly ai: EnemyAI;
-  private readonly model: TransformNode;
-  private readonly animator: FighterAnimator;
-  private readonly material: StandardMaterial;
-  private readonly visual: EnemyModel;
+  private readonly footing: Footing;
+  private readonly visual: EnemyVisual;
+  /** De 0 a 1: cuánto pesa. */
+  private readonly weight: number;
   private isActive = true;
-  private strideTime = 0;
-  private strideStrength = 0;
-  private crouch = 0;
+  private breathTime = randomBetween(GameConfig.enemy.breathSeconds);
+  private hasSwung = false;
+  private hasImpacted = false;
+  private hasCollapsed = false;
   private vulnerableTime = 0;
   private stunTime = 0;
   private hitFlashTime = 0;
@@ -74,9 +70,11 @@ export class Enemy implements Opponent {
     shadowGenerator: ShadowGenerator,
     private readonly collision: CollisionWorld,
     spawnPoint: Vector3,
-    type: EnemyType,
+    public readonly type: EnemyType,
     public readonly definition: EnemyDefinition,
     behavior: EnemyBehavior,
+    models: EnemyModelFactory,
+    private readonly onSignal: EnemySignalHandler,
   ) {
     const { height, radius } = definition;
     this.height = height;
@@ -92,23 +90,14 @@ export class Enemy implements Opponent {
     this.motor = new CharacterMotor(this, collision);
     collision.addBody(this);
 
-    this.material = new StandardMaterial(`${id}Mat`, scene);
-    this.material.specularColor = Color3.Black();
+    this.weight = Math.min(1, radius ** 2);
     this.body = new Mesh(id, scene);
-
-    this.model = new TransformNode(`${id}Model`, scene);
-    this.model.parent = this.body;
-    this.animator = new FighterAnimator(id, scene, this.model, {
-      feetY: -height / 2,
-      bodyHeight: height,
-      bodyRadius: radius,
-      weaponHeight: height * 0.6,
-    });
-    this.visual = createEnemyModel(type, id, scene, this.material, {
-      body: this.animator.root,
-      weapon: this.animator.weaponMount,
-    });
-    for (const mesh of this.visual.meshes) shadowGenerator.addShadowCaster(mesh, false);
+    this.footing = new Footing(collision, this.position, () => this.facing);
+    this.visual = new EnemyVisual(
+      id, type, scene, shadowGenerator, models, this.body, height, this.footing,
+      Math.abs(Math.sin(spawnPoint.x * 12.9 + spawnPoint.z * 78.2)),
+      (side) => this.signal("footstep", this.weight, this.visual.rig.bones[`foot${side}`].getAbsolutePosition()),
+    );
     this.placeAtHome();
   }
 
@@ -118,6 +107,10 @@ export class Enemy implements Opponent {
 
   public get experience(): number {
     return this.definition.experience;
+  }
+
+  public get substance(): Substance {
+    return this.definition.substance;
   }
 
   public get facing(): number {
@@ -159,6 +152,21 @@ export class Enemy implements Opponent {
     }
   }
 
+  public get weaponTip(): Vector3 {
+    return this.visual.weaponTip;
+  }
+
+  /** Cómo se mueve el golpe en curso. */
+  public get strike(): EnemyStrike | null {
+    return this.visual.getStrike(this.attack);
+  }
+
+  /** Lo que deja estela en el golpe en curso. */
+  public get trailSources(): readonly TrailSource[] {
+    const { strike } = this;
+    return strike ? this.visual.getTrailSources(strike) : [];
+  }
+
   /** Está combatiendo con el jugador. */
   public get isEngaged(): boolean {
     return !this.health.isDead && this.ai.mode === "chase";
@@ -191,8 +199,6 @@ export class Enemy implements Opponent {
     if (!this.isIncapacitated && !this.attack.current) {
       this.decide(dt, playerPosition, canStartAttack);
     }
-    const { x, z } = this.position;
-
     switch (this.state) {
       case "chase":
         this.chase(dt, playerPosition ?? this.home);
@@ -217,10 +223,9 @@ export class Enemy implements Opponent {
     }
     this.syncPosition();
     if (this.position.y < GameConfig.physics.fallResetY) this.respawn();
-
-    this.animateLegs(dt, Math.hypot(this.position.x - x, this.position.z - z) / dt);
+    this.announceStrike();
+    this.breathe(dt);
     this.animate(dt);
-    this.updateGlow();
   }
 
   /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
@@ -242,12 +247,13 @@ export class Enemy implements Opponent {
   public onHit(): void {
     this.ai.provoke();
     this.hitFlashTime = GameConfig.combat.hitFlashSeconds;
-    this.animator.playFlinch();
+    this.visual.playFlinch();
     if (this.health.isDead) {
       this.attack.cancel();
       this.burn.clear();
-      this.material.emissiveColor.set(0, 0, 0);
       this.deathTime = 0;
+      this.hasCollapsed = false;
+      this.signal("death", this.weight);
     }
   }
 
@@ -264,12 +270,57 @@ export class Enemy implements Opponent {
   }
 
   private animate(dt: number): void {
-    this.animator.update(dt, {
-      attack: this.attack,
-      parryPhase: null,
-      isStaggered: this.isIncapacitated || this.health.isDead,
-      dodge: null,
-    });
+    this.visual.update(
+      dt,
+      {
+        state: this.state,
+        attack: this.attack,
+        vulnerableTime: this.vulnerableTime,
+        stunTime: this.stunTime,
+        deathTime: this.deathTime,
+        isBurning: this.burn.isActive,
+        isHit: this.hitFlashTime > 0,
+        isHiding: this.isHiding,
+      },
+      this.footing.measure(dt, false),
+    );
+  }
+
+  private get isHiding(): boolean {
+    return this.isAmbusher && this.ai.mode === "idle";
+  }
+
+  /** Avisa de cuándo prepara el golpe, lo lanza y llega al suelo; en los saltos, al aterrizar. */
+  private announceStrike(): void {
+    const { attack } = this;
+    if (attack.justStarted) {
+      this.hasSwung = false;
+      this.hasImpacted = false;
+      this.signal("windup", this.weight);
+    }
+    if (!attack.current || attack.phase === "windup") return;
+    if (!this.hasSwung) {
+      this.hasSwung = true;
+      this.signal("swing", this.weight);
+    }
+    const impact = this.strike?.impact;
+    if (!impact || this.hasImpacted) return;
+    if (impact.at === 2 && attack.phase === "active") return;
+    this.hasImpacted = true;
+    const forward = new Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).scaleInPlace(impact.forward);
+    this.signal("impact", impact.power, this.position.add(forward));
+  }
+
+  /** Se le oye respirar mientras no hace otra cosa, también al que espera escondido. */
+  private breathe(dt: number): void {
+    this.breathTime -= dt;
+    if (this.breathTime > 0 || this.attack.current || this.isIncapacitated) return;
+    this.breathTime = randomBetween(GameConfig.enemy.breathSeconds);
+    this.signal("breath", this.weight);
+  }
+
+  private signal(signal: EnemySignal, power: number, position: Vector3 = this.position): void {
+    this.onSignal(this, signal, position, power);
   }
 
   private get isCorpseGone(): boolean {
@@ -281,9 +332,15 @@ export class Enemy implements Opponent {
     const homeDistance = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z);
 
     // Si el jugador escapa, el combate empieza de cero.
+    const previousMode = this.ai.mode;
     if (this.ai.updateMode(playerDistance, homeDistance)) {
       this.health.reset();
       this.burn.clear();
+    }
+
+    if (previousMode === "idle" && this.ai.mode === "chase") {
+      this.visual.playNotice();
+      this.signal("notice", this.weight);
     }
 
     if (this.ai.mode === "chase" && playerPosition && playerDistance !== null) {
@@ -374,49 +431,24 @@ export class Enemy implements Opponent {
     this.position.copyFrom(this.home);
     this.previousPosition.copyFrom(this.home);
     this.body.rotation.set(0, this.homeFacing, 0);
-    this.model.rotation.x = 0;
-    this.model.position.y = this.visual.hover;
-    this.crouch = this.isAmbusher ? 1 : 0;
-    this.applyCrouch();
-    this.animator.reset();
-    this.material.emissiveColor.copyFrom(this.visual.baseGlow);
+    this.visual.reset(this.isAmbusher);
     this.body.setEnabled(this.isActive);
     this.motor.reset();
     this.stuckTime = 0;
     this.sidestepTime = 0;
+    this.footing.reset();
     this.syncPosition();
   }
 
-  /** Cae de espaldas y al cabo de un momento desaparece. */
+  /** Cae y al cabo de un momento la isla lo reclama. */
   private updateDeath(dt: number): void {
-    const { deathFallSeconds } = GameConfig.enemy;
-    const { height, radius } = this;
     this.deathTime += dt;
+    if (!this.hasCollapsed && this.deathTime >= GameConfig.enemy.deathFallSeconds * 0.85) {
+      this.hasCollapsed = true;
+      this.signal("collapse", this.weight);
+    }
     this.animate(dt);
-    const t = Math.min(1, this.deathTime / deathFallSeconds) ** 2;
-    this.model.rotation.x = (-Math.PI / 2) * t;
-    this.model.position.y = (radius - height / 2) * t;
     if (this.isCorpseGone) this.body.setEnabled(false);
-  }
-
-  /** Balanceo de las piernas al andar, flotación de los que no tienen y acecho de las emboscadas. */
-  private animateLegs(dt: number, speed: number): void {
-    const { legs, hover } = this.visual;
-    this.strideTime += dt * (legs.length > 0 ? (speed * 3) / this.height : 2);
-    this.strideStrength += (Math.min(1, speed / 2.5) - this.strideStrength) * damp(10, dt);
-    legs.forEach((leg, index) => {
-      leg.rotation.x = Math.sin(this.strideTime + index * Math.PI) * 0.65 * this.strideStrength;
-    });
-    if (hover > 0) this.model.position.y = hover + Math.sin(this.strideTime) * 0.12;
-    const wantsToHide = this.isAmbusher && this.ai.mode === "idle" ? 1 : 0;
-    this.crouch += (wantsToHide - this.crouch) * damp(9, dt);
-    this.applyCrouch();
-  }
-
-  private applyCrouch(): void {
-    const scale = 1 - this.crouch * 0.45;
-    this.model.scaling.y = scale;
-    if (this.visual.hover === 0) this.model.position.y = (-this.height / 2) * (1 - scale);
   }
 
   private faceTowards(dt: number, target: Vector3): void {
@@ -428,24 +460,5 @@ export class Enemy implements Opponent {
       Math.atan2(dx, dz),
       damp(this.definition.turnRate, dt),
     );
-  }
-
-  private updateGlow(): void {
-    const glow = this.material.emissiveColor;
-    const attack = this.attack.current;
-    if (this.hitFlashTime > 0) {
-      glow.copyFrom(HIT_GLOW);
-    } else if (this.isVulnerable) {
-      glow.copyFrom(VULNERABLE_GLOW);
-    } else if (this.stunTime > 0) {
-      glow.copyFrom(STUNNED_GLOW);
-    } else if (attack && this.attack.phase !== "recovery") {
-      const intensity = this.attack.phase === "windup" ? this.attack.phaseProgress : 1;
-      (attack.isParryable ? PARRYABLE_GLOW : UNPARRYABLE_GLOW).scaleToRef(intensity, glow);
-    } else if (this.burn.isActive) {
-      glow.copyFrom(BURNING_GLOW);
-    } else {
-      glow.copyFrom(this.visual.baseGlow);
-    }
   }
 }

@@ -10,7 +10,7 @@ npm run dev
 ```
 
 Si PowerShell responde que "la ejecución de scripts está deshabilitada", usa `npm.cmd run dev`.
-El juego queda en http://localhost:5173 mientras esa terminal siga abierta.
+El juego queda en http://localhost:5173 mientras esa terminal siga abierta. Se ve mejor a pantalla completa (F11).
 
 ## Controles
 
@@ -27,9 +27,33 @@ El juego queda en http://localhost:5173 mientras esa terminal siga abierta.
 | Electricidad (varita) | F | LB / L1 |
 | Curación (varita) | C | Cruceta arriba |
 | Beber poción | E | X / cuadrado |
-| Descansar y subir de nivel | G junto a una hoguera | A / cruz |
+| Descansar | G junto a una hoguera | A / cruz |
+| Personaje: estadísticas y mejoras | Tab | Vista / Create |
+| Pausa | Esc o P | Menú / Options |
+| Menús | Ratón, o flechas y Enter; Esc vuelve | Cruceta, A y B |
 
-Con la varita, el ataque normal lanza un proyectil y el fuerte, fuego.
+Con la varita, el ataque normal lanza un proyectil y el fuerte, fuego. En las páginas de opciones se pasa de una a otra con Q y E (LB y RB en el mando).
+
+**Opciones**, desde el menú principal o la pausa:
+
+- **Gráficos**: calidad, resplandor, resolución automática y sacudida de cámara. Si el juego no va fluido, lo que más se nota es bajar la calidad y quitar el resplandor.
+- **Sonido**: volumen general, música, efectos y sonidos del entorno, cada uno por su lado.
+- **Controles**: sensibilidad del ratón y del mando, eje vertical y cambio de cualquier tecla.
+
+## Combate
+
+El color dice qué hacer, siempre igual en enemigos y jefes:
+
+| Color | Dónde | Significado |
+| --- | --- | --- |
+| Dorado | Arma del enemigo | El golpe admite parry |
+| Rojo | Arma y suelo | No admite parry: hay que apartarse |
+| Azul | Cuerpo del enemigo | Vulnerable tras un parry: recibe el doble de daño |
+| Violeta | Cuerpo del enemigo | Aturdido por la electricidad o la definitiva de la espada: no puede atacar |
+
+- **Definitivas**: cada arma guarda su propia carga, que sube con el daño, los parries y al encadenar acciones sin recibir golpes. La barra bajo el arma muestra la de la que se lleva en la mano, y solo se gasta si hay un enemigo cerca.
+- **Stamina**: atacar, parar, rodar y lanzar hechizos la gastan. Correr solo la gasta en combate. Si llega a cero hay que esperar a recuperar una parte.
+- **Personaje**: la experiencia se reparte en vida, stamina, fuerza (espada pesada), destreza (florete), magia (varita y curación) y defensa. Al morir se queda donde caíste, bajo una columna de luz verde: si llegas hasta allí, la recuperas.
 
 ## La isla
 
@@ -46,13 +70,7 @@ Se empieza en la playa del sur y se puede ir a cualquier sitio desde el principi
 | Claustro Quebrado | Ruinas con columnas al oeste: arena del Caballero Veloz |
 | Trono del Coloso | Explanada junto al mar, al este: arena del Caballero Colosal |
 
-Enemigos: **Acechador** (ágil), **Guardián Antiguo** (humanoide), **Coloso Musgoso** (pesado) y **Espectro Lúcido** (a distancia; sus orbes se desvían con parry). El brillo dorado avisa de un golpe que admite parry y el rojo, de uno que hay que esquivar.
-
-Dónde tocar cada cosa:
-
-- `src/world/island/IslandLayout.ts`: zonas, caminos, montañas, río y hogueras. El terreno se adapta solo.
-- `src/enemies/EnemyCatalog.ts`: vida, velocidad y ataques de cada enemigo.
-- `src/enemies/EnemySpawns.ts`: qué enemigo hay en cada sitio y cómo se comporta.
+Enemigos: **Acechador** (ágil), **Guardián Antiguo** (humanoide), **Coloso Musgoso** (pesado) y **Espectro Lúcido** (a distancia; sus orbes se desvían con parry).
 
 ## Los dos jefes
 
@@ -71,7 +89,26 @@ Se puede ir a por cualquiera desde el principio y en el orden que se quiera. Cad
 - **Si mueres**, el jefe recupera toda la vida y vuelve a la primera fase.
 - **Recompensa**: la primera victoria sobre cada jefe da su experiencia completa y una poción más para siempre. En su arena queda clavada su espada: con **G** (o **A**) se le vuelve a desafiar por una cuarta parte de la experiencia.
 
-Los datos de cada uno (vida, daño, tiempos, alcance, patrones y descansos) están en `src/enemies/bosses/SwiftKnight.ts` y `src/enemies/bosses/ColossalKnight.ts`. La cámara, la revancha y el ambiente, en el bloque `boss` de `src/core/GameConfig.ts`.
+## Dónde tocar cada cosa
+
+Modelos, texturas, música y sonidos se generan con código: no hay archivos de recursos.
+
+| Qué | Dónde |
+| --- | --- |
+| Velocidades, stamina, parry, pociones, progresión, definitivas y cámara | `src/core/GameConfig.ts` |
+| Daño, coste y tiempos de cada arma | `src/weapons/` |
+| Hechizos | `src/magic/Spells.ts` |
+| Vida, velocidad y ataques de los enemigos | `src/enemies/EnemyCatalog.ts` |
+| Qué enemigo hay en cada sitio | `src/enemies/EnemySpawns.ts` |
+| Jefes: vida, daño, tiempos, patrones y descansos | `src/enemies/bosses/SwiftKnight.ts` y `ColossalKnight.ts` |
+| Zonas, caminos, montañas, río y hogueras (el terreno se adapta solo) | `src/world/island/IslandLayout.ts` |
+| Luz, cielo y niebla de cada zona, del menú y de los jefes | `src/world/environment/Moods.ts` |
+| Animaciones del personaje y de los enemigos | `src/player/PlayerClips.ts` y `src/enemies/EnemyClips.ts` |
+| Música | `src/audio/tracks/` |
+| Efectos de sonido | `src/audio/sounds/` |
+| Sonido del entorno de cada zona | `src/audio/ambience/Soundscapes.ts` |
+| Colores, tipografía e iconos de la interfaz | `src/ui/theme.ts` y `src/ui/icons.ts` |
+| Teclas de serie y textos de los controles | `src/input/Bindings.ts` |
 
 ## Orden de desarrollo (GDD v0.1)
 
@@ -81,7 +118,8 @@ Los datos de cada uno (vida, daño, tiempos, alcance, patrones y descansos) est�
 4. **Enemigos**: patrones de ataque y ventanas de respuesta (`enemies/`).
 5. **Sensación de impacto**: animaciones, VFX, audio y hitstop (`systems/`, `core/TimeController.ts`).
 6. **Expansión**: progresión, tres armas completas, magia, isla y jefes (`progression/`, `magic/`, `world/`, `enemies/bosses/`).
+7. **Presentación**: menús y HUD, música y sonidos, iluminación, materiales y animaciones (`ui/`, `audio/`, `world/environment/`, `characters/`).
 
 ## Guardado
 
-El progreso se guarda solo, al ganar o gastar experiencia, vencer a un jefe, morir o descansar, de forma local mediante **IndexedDB** (`src/systems/SaveManager.ts`).
+El progreso se guarda solo, al ganar o gastar experiencia, vencer a un jefe, morir o descansar, de forma local mediante **IndexedDB** (`src/systems/SaveManager.ts`). Hay una sola partida: «Nueva partida» pregunta antes de borrarla. Las opciones se guardan aparte (`src/systems/Settings.ts`) y no se pierden al empezar de cero.

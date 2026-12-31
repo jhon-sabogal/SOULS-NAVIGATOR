@@ -20,6 +20,15 @@ export class PlayerWeapons {
     return this.weapons[this.activeType];
   }
 
+  /** La que se llevará en cuanto se aplique el cambio pendiente. */
+  public get requested(): WeaponType {
+    return this.pendingType ?? this.activeType;
+  }
+
+  public get(type: WeaponType): Weapon {
+    return this.weapons[type];
+  }
+
   /** True solo en el fotograma en que cambia el arma. */
   public get justSwitched(): boolean {
     return this.switched;
@@ -32,7 +41,7 @@ export class PlayerWeapons {
 
   /** Pide la siguiente arma (1) o la anterior (-1). */
   public requestNext(step: 1 | -1): void {
-    const from = WEAPON_ORDER.indexOf(this.pendingType ?? this.activeType);
+    const from = WEAPON_ORDER.indexOf(this.requested);
     this.request(WEAPON_ORDER[(from + step + WEAPON_ORDER.length) % WEAPON_ORDER.length]);
   }
 

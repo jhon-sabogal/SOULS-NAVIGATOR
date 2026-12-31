@@ -1,14 +1,17 @@
 import { Vector3 } from "@babylonjs/core";
+import type { AudioManager } from "@/audio/AudioManager";
+import type { SoundName } from "@/audio/sounds";
 import type { CameraController } from "@/camera/CameraController";
 import { GameConfig } from "@/core/GameConfig";
 import type { TimeController } from "@/core/TimeController";
 import type { Boss, BossSignal } from "@/enemies/bosses/Boss";
-import type { AudioManager, SoundName } from "./AudioManager";
-import type { BossMusic } from "./BossMusic";
+import type { BossId } from "@/enemies/bosses/BossTypes";
 import type { VFXManager } from "./VFXManager";
 
+const VOICES = { swiftKnight: "swift", colossalKnight: "colossal" } as const satisfies Record<BossId, string>;
+
+/** Suenan igual en los dos. */
 const SHARED_SOUNDS: Partial<Record<BossSignal, SoundName>> = {
-  awaken: "bossAwaken",
   dash: "bossDash",
   leap: "bossDash",
   landing: "groundHit",
@@ -19,35 +22,43 @@ const SHARED_SOUNDS: Partial<Record<BossSignal, SoundName>> = {
   releaseSpecial: "pierceRelease",
   transition: "corruption",
   burst: "burst",
-  death: "bossDeath",
   swordDrop: "swordDrop",
-  collapse: "bodyFall",
-  vanish: "victory",
+  collapse: "bossCollapse",
+  vanish: "dissolve",
 };
 
-/** Acompaña cada momento de un jefe con sonido, música, cámara y destellos. */
+/** Acompaña cada momento de un jefe con sonido, cámara y destellos. La música va aparte. */
 export class BossFeedback {
   constructor(
     private readonly vfx: VFXManager,
     private readonly audio: AudioManager,
-    private readonly music: BossMusic,
     private readonly camera: CameraController,
     private readonly time: TimeController,
     private readonly getPlayerPosition: () => Vector3,
   ) {}
 
   public readonly handle = (boss: Boss, signal: BossSignal, position: Vector3): void => {
-    const { audio, music, vfx } = this;
+    const { audio, vfx } = this;
     const { feedback } = GameConfig;
+    const voice = VOICES[boss.definition.id];
     const sound = SHARED_SOUNDS[signal];
-    if (sound) audio.play(sound);
+    if (sound) audio.play(sound, { position, power: boss.isMassive ? 1 : 0 });
 
     switch (signal) {
       case "awaken":
-        music.start(boss.definition.id);
+        audio.play(`${voice}Awaken`, { position });
+        break;
+      case "breath":
+        audio.play(`${voice}Breath`, { position });
+        break;
+      case "windup":
+        this.playWindup(boss, position);
+        break;
+      case "swing":
+        this.playSwing(boss, position);
         break;
       case "footstep":
-        audio.play(boss.isMassive ? "heavyStep" : "armorStep");
+        audio.play(`${voice}Step`, { position });
         if (boss.isMassive) this.shakeNear(position, feedback.bossStep);
         break;
       case "landing":
@@ -59,28 +70,23 @@ export class BossFeedback {
         this.shakeNear(position, feedback.bossSlam);
         break;
       case "chargeSpecial":
-        audio.play(boss.isMassive ? "cataclysmCharge" : "pierceCharge");
-        music.duck(boss.attack.current?.windupSeconds ?? 1);
+        audio.play(boss.isMassive ? "cataclysmCharge" : "pierceCharge", {
+          position,
+          seconds: boss.attack.current?.windupSeconds,
+        });
         break;
       case "cataclysm":
         vfx.playImpact("burst", position.add(new Vector3(0, 0.6, 0)));
         this.time.trigger(feedback.bossBurst.time);
         this.shakeNear(position, feedback.bossBurst.shake);
         break;
-      case "transition":
-        music.setMuffled(true);
-        break;
       case "burst":
         vfx.playImpact("burst", position.add(new Vector3(0, boss.height * 0.5, 0)));
         this.time.trigger(feedback.bossBurst.time);
         this.shakeNear(position, feedback.bossBurst.shake);
         break;
-      case "phaseTwo":
-        music.setMuffled(false);
-        music.setPhase(2);
-        break;
       case "death":
-        music.stop(2.5);
+        audio.play(`${voice}Death`, { position });
         this.time.trigger(feedback.bossDeath.time);
         this.shakeNear(position, feedback.bossDeath.shake);
         break;
@@ -89,6 +95,21 @@ export class BossFeedback {
         break;
     }
   };
+
+  /** Cada tipo de golpe se anuncia con su sonido, para reconocerlo sin mirar. */
+  private playWindup({ currentStrike, attack, isMassive }: Boss, position: Vector3): void {
+    if (!currentStrike) return;
+    const options = { position, seconds: attack.current?.windupSeconds };
+    if (isMassive) this.audio.play(currentStrike.impact ? "greatLift" : "greatDrag", options);
+    else this.audio.play(currentStrike.attack.isThrust ? "thrustReady" : "cutReady", options);
+  }
+
+  private playSwing({ currentStrike, isMassive }: Boss, position: Vector3): void {
+    // El pisotón no mueve el arma: ya suena al caer.
+    if (!currentStrike || currentStrike.impact === "stomp") return;
+    if (isMassive) this.audio.play("colossalSwing", { position });
+    else this.audio.play(currentStrike.attack.isThrust ? "swiftThrust" : "swiftCut", { position });
+  }
 
   /** Los golpes lejanos mueven menos la cámara. */
   private shakeNear(position: Vector3, { intensity, seconds }: { intensity: number; seconds: number }): void {

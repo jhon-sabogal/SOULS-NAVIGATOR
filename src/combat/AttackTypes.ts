@@ -4,8 +4,6 @@ export type AttackKind = "light" | "heavy" | "special" | "ultimate";
 
 export type AttackPhase = "windup" | "active" | "recovery";
 
-export type AttackAnimation = "slash" | "overhead" | "thrust" | "cast" | "drink";
-
 /**
  * Zona que alcanza un golpe:
  * - `sector`: abanico frente al atacante.
@@ -45,7 +43,7 @@ export interface AttackDefinition {
   orbSpeed?: number;
   /** Bebe una poción en vez de golpear. */
   usesPotion?: boolean;
-  /** Si se omite: tajo para los ataques normales y golpe desde arriba para el resto. */
-  animation?: AttackAnimation;
+  /** Pincha en vez de cortar: suena y destella distinto. */
+  isThrust?: boolean;
   isParryable: boolean;
 }

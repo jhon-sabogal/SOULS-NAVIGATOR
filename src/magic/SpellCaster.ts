@@ -26,7 +26,7 @@ export class SpellCaster {
     const isUltimate = attack.kind === "ultimate";
     if (!isUltimate) this.player.combat.spells.startCooldown(spell);
     const origin = this.getCastOrigin();
-    this.onEvent({ type: "spellCast", position: origin, isHeavy: attack.kind !== "light", spell });
+    this.onEvent({ type: "spellCast", position: this.player.weaponTip, isHeavy: attack.kind !== "light", spell });
 
     switch (spell) {
       case "projectile":
@@ -37,7 +37,7 @@ export class SpellCaster {
         this.strikeWithLightning(attack, origin);
         break;
       case "heal":
-        this.player.stats.health.heal(GameConfig.magic.healAmount);
+        this.player.stats.health.heal(GameConfig.magic.healAmount * this.player.stats.derived.power.wand);
         this.onEvent({
           type: "playerHealed",
           position: this.player.position.add(new Vector3(0, 1, 0)),
@@ -74,7 +74,7 @@ export class SpellCaster {
       direction.x = x * Math.cos(fanAngle) + z * Math.sin(fanAngle);
       direction.z = z * Math.cos(fanAngle) - x * Math.sin(fanAngle);
     }
-    this.projectiles.launch({ kind, attack, origin, direction, target });
+    this.projectiles.launch({ kind, attack, origin, visibleFrom: this.player.weaponTip, direction, target });
   }
 
   private explode({ attack, position }: ProjectileImpact): void {
@@ -89,7 +89,7 @@ export class SpellCaster {
   }
 
   private strikeWithLightning(attack: AttackDefinition, origin: Vector3): void {
-    const event = { type: "lightningBolt", position: origin, isHeavy: true } as const;
+    const event = { type: "lightningBolt", position: this.player.weaponTip, isHeavy: true } as const;
     const targets = this.enemies.filter((enemy) => this.isReachable(enemy, attack, origin));
     if (targets.length === 0) {
       const target = origin.add(this.getForward().scaleInPlace(attack.range));
@@ -140,7 +140,7 @@ export class SpellCaster {
     return new Vector3(Math.sin(facing), 0, Math.cos(facing));
   }
 
-  /** Dentro del cuerpo, para que un hechizo a quemarropa o contra un muro no lo atraviese. */
+  /** Se calcula desde el cuerpo, para que un hechizo a quemarropa o contra un muro no lo atraviese. */
   private getCastOrigin(): Vector3 {
     return this.player.position.add(new Vector3(0, GameConfig.combat.impactHeight, 0));
   }

@@ -1,13 +1,16 @@
 import { Color3, Color4, type Mesh, ParticleSystem, type Scene, type StandardMaterial, Vector3 } from "@babylonjs/core";
+import { CombatLight, PARRYABLE, UNPARRYABLE } from "@/characters/CombatLight";
+import { createCracks, createLane, createRings, MARK_HEIGHT } from "@/characters/GroundMarks";
+import type { HumanoidRig } from "@/characters/HumanoidRig";
+import { createLightMaterial } from "@/characters/Materials";
+import { getGlowCharge, type GlowSource, WeaponGlow } from "@/characters/WeaponGlow";
+import { type TrailSource, WeaponTrail } from "@/characters/WeaponTrail";
 import type { AttackRunner } from "@/combat/AttackRunner";
 import { damp } from "@/core/MathUtils";
 import { createRadialTexture, DOT_STOPS } from "@/systems/RadialTexture";
 import type { BossMode, BossSignal } from "./Boss";
 import type { BossDefinition, BossPhase, BossStrike } from "./BossTypes";
-import { createCracks, createLane, createRings, MARK_HEIGHT } from "./GroundMarks";
 import type { KnightModel } from "./KnightModels";
-import type { KnightRig } from "./KnightRig";
-import { createLightMaterial, SwordTrail } from "./SwordTrail";
 
 export interface BossVisualState {
   mode: BossMode;
@@ -30,22 +33,19 @@ const CORRUPTION: Record<BossPhase, Color3> = {
   1: new Color3(0.62, 0.3, 1),
   2: new Color3(1, 0.26, 0.86),
 };
-/** El mismo código de colores que los enemigos comunes. */
-const PARRYABLE = new Color3(1, 0.76, 0.22);
-const UNPARRYABLE = new Color3(1, 0.05, 0.03);
-const TINTS = {
-  hit: new Color3(0.5, 0.5, 0.5),
-  vulnerable: new Color3(0.06, 0.34, 0.5),
-  stunned: new Color3(0.26, 0.2, 0.5),
-  burning: new Color3(0.3, 0.1, 0.02),
-  none: Color3.Black(),
-};
+/** Cuánto se tiñe la armadura mientras ataca, de 0 a 1: menos que en los comunes, para no taparla. */
+const ATTACK_LIGHT = 0.3;
 const WAVE_FADE_SECONDS = 0.35;
 const CRACKS_SECONDS = 5;
 
 /** Corrupción, vetas de la hoja, señales en el suelo, ondas, polvo y partículas de un jefe. */
 export class BossEffects {
-  private readonly trail: SwordTrail;
+  private readonly combatLight: CombatLight;
+  private readonly blade: TrailSource;
+  /** La pierna que pisa, de la rodilla al suelo. */
+  private readonly foot: GlowSource;
+  private readonly trail: WeaponTrail;
+  private readonly glow: WeaponGlow;
   private readonly lane: Mesh;
   private readonly circle: Mesh;
   private readonly wave: Mesh;
@@ -63,11 +63,23 @@ export class BossEffects {
   constructor(
     scene: Scene,
     private readonly definition: BossDefinition,
-    private readonly rig: KnightRig,
+    private readonly rig: HumanoidRig,
     private readonly model: KnightModel,
   ) {
     const { id, height } = definition;
-    this.trail = new SwordTrail(`${id}Trail`, scene, rig.bones.sword, model.blade);
+    const dot = createRadialTexture(`${id}DotTexture`, scene, DOT_STOPS);
+    const { shin, ankle } = rig.proportions;
+    this.combatLight = new CombatLight(model.armorMaterial.aura, ATTACK_LIGHT);
+    this.blade = { node: rig.bones.weapon, ...model.blade };
+    this.foot = {
+      node: rig.bones.shinR,
+      from: shin * 0.4 * height,
+      to: (shin + ankle) * height,
+      axis: Vector3.DownReadOnly,
+      width: 0.12 * height,
+    };
+    this.trail = new WeaponTrail(`${id}Trail`, scene, this.blade);
+    this.glow = new WeaponGlow(`${id}Glow`, scene, dot);
     this.lane = createLane(`${id}Lane`, scene);
     this.circle = createRings(`${id}Circle`, scene, [[0, 0, 0.1], [0.86, 0, 0.2], [0.97, 0, 0.95], [1, 0, 0]]);
     this.wave = createRings(`${id}Wave`, scene, [[0.72, 0, 0], [0.96, 0, 0.7], [1, 0.02, 1], [1.015, 1, 0]]);
@@ -76,7 +88,6 @@ export class BossEffects {
       mesh.material = createLightMaterial(`${mesh.name}Mat`, scene);
     }
 
-    const dot = createRadialTexture(`${id}DotTexture`, scene, DOT_STOPS);
     this.aura = this.createParticles("Aura", scene, dot, {
       capacity: 260, size: [0.035, 0.11], life: [0.5, 1.3], power: [0.15, 0.6], gravity: 0.9,
     });
@@ -104,6 +115,7 @@ export class BossEffects {
     }
     await Promise.all([
       this.trail.prepare(),
+      this.glow.prepare(),
       ...marks.map((mark) => mark.material?.forceCompilationAsync(mark)),
     ]);
   }
@@ -111,7 +123,8 @@ export class BossEffects {
   public update(dt: number, state: BossVisualState): void {
     this.time += dt;
     this.updateMaterials(dt, state);
-    this.updateTrail(dt, state);
+    this.combatLight.update(dt, state);
+    this.updateBlade(dt, state);
     this.updateSigns(state);
     this.updateWave(dt, state);
     this.updateCracks(dt);
@@ -120,7 +133,7 @@ export class BossEffects {
     const visibility = 1 - this.fadedOut;
     for (const mesh of this.model.armor) {
       // La espada se queda: marca dónde cayó.
-      if (mesh.parent !== this.rig.bones.sword) mesh.visibility = visibility;
+      if (mesh.parent !== this.rig.bones.weapon) mesh.visibility = visibility;
     }
     this.model.cape.mesh.visibility = visibility;
   }
@@ -177,6 +190,8 @@ export class BossEffects {
 
   public reset(): void {
     this.trail.clear();
+    this.glow.clear();
+    this.combatLight.clear();
     for (const mesh of [this.lane, this.circle, this.wave, this.cracks]) mesh.setEnabled(false);
     this.waveFade = 0;
     this.cracksTime = 0;
@@ -186,7 +201,7 @@ export class BossEffects {
   }
 
   private updateMaterials(dt: number, state: BossVisualState): void {
-    const { armorMaterial, energyMaterial, edgeMaterial } = this.model;
+    const { energyMaterial, edgeMaterial } = this.model;
     const { attack, strike } = state;
 
     const pulse = 0.86 + 0.14 * Math.sin(this.time * (state.phase === 2 ? 7 : 3.4));
@@ -196,7 +211,7 @@ export class BossEffects {
 
     let edge = CORRUPTION[state.phase].scale(state.mode === "dormant" || state.mode === "defeated" ? 0.18 : 0.4);
     if (state.mode === "dying") edge = edge.scale(Math.max(0, 1 - state.stateProgress * 2));
-    if (attack && strike && attack.phase !== "recovery") {
+    if (attack && strike && strike.impact !== "stomp" && attack.phase !== "recovery") {
       const charge = attack.phase === "windup" ? 0.25 + 0.75 * attack.phaseProgress : 1;
       if (strike.attack.isParryable) edge = PARRYABLE.scale(charge);
       else edge = UNPARRYABLE.scale(charge * (0.8 + 0.2 * Math.sin(this.time * 34)));
@@ -207,13 +222,6 @@ export class BossEffects {
     }
     Color3.LerpToRef(this.edge, edge, damp(22, dt), this.edge);
     edgeMaterial.emissiveColor.copyFrom(this.edge);
-
-    let tint = TINTS.none;
-    if (state.isHit) tint = TINTS.hit;
-    else if (state.isVulnerable) tint = TINTS.vulnerable;
-    else if (state.isStunned) tint = TINTS.stunned;
-    else if (state.isBurning) tint = TINTS.burning;
-    Color3.LerpToRef(armorMaterial.emissiveColor, tint, state.isHit ? 1 : damp(14, dt), armorMaterial.emissiveColor);
   }
 
   private getEnergyLevel({ mode, phase, stateProgress, isVulnerable }: BossVisualState): number {
@@ -234,14 +242,19 @@ export class BossEffects {
     }
   }
 
-  private updateTrail(dt: number, { attack, strike }: BossVisualState): void {
-    let color: Color3 | null = null;
-    if (attack && strike && strike.impact !== "stomp") {
-      const isSwinging =
-        attack.phase === "active" || (attack.phase === "windup" && attack.phaseProgress > 0.88);
-      if (isSwinging) color = strike.attack.isParryable ? PARRYABLE.scale(0.85) : UNPARRYABLE;
+  /** Halo de lo que va a golpear y estela del arma al hacerlo. */
+  private updateBlade(dt: number, { attack, strike }: BossVisualState): void {
+    if (!attack || !strike || attack.phase === "recovery") {
+      this.trail.update(dt, null);
+      this.glow.update(dt, null, 0);
+      return;
     }
-    this.trail.update(dt, color);
+    const color = strike.attack.isParryable ? PARRYABLE : UNPARRYABLE;
+    const isStomp = strike.impact === "stomp";
+    const isSwinging = attack.phase === "active" || attack.phaseProgress > 0.88;
+    this.trail.update(dt, isSwinging && !isStomp ? color.scale(0.85) : null);
+    this.glow.source = isStomp ? this.foot : this.blade;
+    this.glow.update(dt, color, getGlowCharge(attack));
   }
 
   /** Los ataques especiales dibujan en rojo la zona que van a alcanzar. */

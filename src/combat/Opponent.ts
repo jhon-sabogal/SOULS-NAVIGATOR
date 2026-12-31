@@ -5,6 +5,9 @@ import type { AttackRunner } from "./AttackRunner";
 import type { BurnStatus } from "./BurnStatus";
 import type { HealthSystem } from "./HealthSystem";
 
+/** De qué está hecho: decide cómo suena al golpearlo. */
+export type Substance = "flesh" | "metal" | "stone" | "ghost";
+
 /**
  * Cualquier rival del jugador, sea un enemigo común o un jefe. El combate solo conoce este contrato,
  * así que todos siguen las mismas reglas de daño, parry y vulnerabilidad.
@@ -20,6 +23,8 @@ export interface Opponent extends CharacterBody {
   /** Objetivo del lock-on. */
   readonly body: Mesh;
   readonly facing: number;
+  /** Punta del arma, de donde sale su magia. */
+  readonly weaponTip: Vector3;
   /** Dónde estaba en el fotograma anterior, para barrer los ataques que avanzan muy deprisa. */
   readonly previousPosition: Vector3;
   readonly isVulnerable: boolean;
@@ -29,6 +34,7 @@ export interface Opponent extends CharacterBody {
   readonly isBoss: boolean;
   /** Sus choques suenan y se sienten más pesados. */
   readonly isMassive: boolean;
+  readonly substance: Substance;
   /** Un parry interrumpe el ataque y abre la ventana de contraataque. */
   becomeVulnerable(): void;
   stun(seconds: number): void;

@@ -23,7 +23,10 @@ export interface WeaponStats {
 export interface Weapon {
   readonly type: WeaponType;
   readonly name: string;
+  /** Tipo de arma y atributo que la mejora. */
+  readonly category: string;
   readonly ultimateName: string;
+  readonly ultimateDescription: string;
   readonly stats: WeaponStats;
   readonly attacks: WeaponAttacks;
 }

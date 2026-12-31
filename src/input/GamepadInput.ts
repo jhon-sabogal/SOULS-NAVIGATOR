@@ -1,4 +1,5 @@
 import { GameConfig } from "@/core/GameConfig";
+import { getButtonLabel } from "./Bindings";
 
 export type GameAction =
   | "lightAttack"
@@ -16,8 +17,10 @@ export type GameAction =
   | "previousWeapon"
   | "potion"
   | "interact"
-  | "menuUp"
-  | "menuDown"
+  | "character"
+  | "pause"
+  | "previousTab"
+  | "nextTab"
   | "confirm"
   | "cancel";
 
@@ -36,8 +39,10 @@ const ACTION_BUTTONS: Partial<Record<GameAction, number>> = {
   potion: 2, // X / Cuadrado
   heal: 12, // cruceta arriba
   interact: 0, // A / Cruz
-  menuUp: 12,
-  menuDown: 13,
+  character: 8, // Vista / Create
+  pause: 9, // Menú / Options
+  previousTab: 4,
+  nextTab: 5,
   confirm: 0,
   cancel: 1,
   ultimate: 3, // Y / Triángulo
@@ -45,6 +50,8 @@ const ACTION_BUTTONS: Partial<Record<GameAction, number>> = {
   previousWeapon: 14, // cruceta izquierda
   nextWeapon: 15, // cruceta derecha
 };
+
+const DPAD = { up: 12, down: 13, left: 14, right: 15 } as const;
 
 interface Stick {
   x: number;
@@ -113,6 +120,28 @@ export class GamepadInput {
 
   public get hasAnyButtonHeld(): boolean {
     return this.held.size > 0;
+  }
+
+  /** Hay un botón pulsado o un stick movido. */
+  public get isInUse(): boolean {
+    const move = this.getMove();
+    const look = this.getLook();
+    return this.hasAnyButtonHeld || Math.hypot(move.x, move.y) + Math.hypot(look.x, look.y) > 0.2;
+  }
+
+  /** Nombre del botón de una acción, según la marca del mando. */
+  public getLabel(action: GameAction): string {
+    const button = action === "dodge" ? BUTTON.dodgeOrRun : ACTION_BUTTONS[action];
+    const isPlayStation = /054c|dualsense|dualshock|playstation/i.test(this.gamepad?.id ?? "");
+    return button === undefined ? "" : getButtonLabel(button, isPlayStation);
+  }
+
+  /** Cruceta o stick izquierdo para moverse por los menús: x = derecha, y = abajo. */
+  public getMenuDirection(): Stick {
+    const move = this.getMove();
+    const axis = (positive: number, negative: number, stick: number): number =>
+      Number(this.held.has(positive)) - Number(this.held.has(negative)) || (Math.abs(stick) > 0.55 ? Math.sign(stick) : 0);
+    return { x: axis(DPAD.right, DPAD.left, move.x), y: axis(DPAD.down, DPAD.up, -move.y) };
   }
 
   public wasActionPressed(action: GameAction): boolean {

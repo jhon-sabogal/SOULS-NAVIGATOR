@@ -1,16 +1,17 @@
 import { GameConfig } from "@/core/GameConfig";
 import type { AttributePoints, AttributeType } from "@/types";
+import { createEmptyPoints } from "./Attributes";
 
-/** Nivel del jugador: cada nivel es un punto de mejora en vida o en stamina. */
+/** Nivel del jugador: cada nivel es un punto de mejora en uno de los atributos. */
 export class LevelSystem {
-  private readonly points: AttributePoints = { health: 0, stamina: 0 };
+  private points: AttributePoints = createEmptyPoints();
 
   public get attributes(): Readonly<AttributePoints> {
     return this.points;
   }
 
   public get level(): number {
-    return 1 + this.points.health + this.points.stamina;
+    return 1 + Object.values(this.points).reduce((sum, points) => sum + points, 0);
   }
 
   /** Experiencia que cuesta el siguiente nivel. */
@@ -23,19 +24,12 @@ export class LevelSystem {
     return this.points[attribute] >= GameConfig.progression.maxPointsPerAttribute;
   }
 
-  /** Valor máximo de la estadística, sumando `extraPoints` a los puntos actuales. */
-  public getStatMax(attribute: AttributeType, extraPoints = 0): number {
-    const { player, progression } = GameConfig;
-    const base = attribute === "health" ? player.maxHealth : player.maxStamina;
-    return base + (this.points[attribute] + extraPoints) * progression.gainPerPoint[attribute];
+  /** Reparto que quedaría con un punto más. */
+  public getRaised(attribute: AttributeType): AttributePoints {
+    return { ...this.points, [attribute]: this.points[attribute] + 1 };
   }
 
-  public raise(attribute: AttributeType): void {
-    this.points[attribute]++;
-  }
-
-  public set({ health, stamina }: AttributePoints): void {
-    this.points.health = health;
-    this.points.stamina = stamina;
+  public set(points: Readonly<AttributePoints>): void {
+    this.points = { ...points };
   }
 }

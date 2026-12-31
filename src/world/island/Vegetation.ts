@@ -1,4 +1,4 @@
-import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+import { Color3, type Material, Matrix, Mesh, MeshBuilder, Quaternion, Scene, Vector3 } from "@babylonjs/core";
 import type { CollisionWorld } from "../CollisionWorld";
 import type { HeightMap } from "./HeightMap";
 import { CHECKPOINT_SITES, getPathDistance, getZoneAt, projectOnPath, RIVER, type SectorId, ZONES } from "./IslandLayout";
@@ -79,18 +79,19 @@ export class Vegetation {
     private readonly scene: Scene,
     private readonly heights: HeightMap,
     private readonly collision: CollisionWorld,
-    material: StandardMaterial,
+    /** Las plantas se mecen con el viento; las rocas no. */
+    materials: { foliage: Material; rock: Material },
   ) {
     this.plantTrees();
     this.plantGrass();
-    this.buildChunks(material);
+    this.buildChunks(materials);
   }
 
-  /** Apaga los bloques lejanos. */
-  public update(viewer: Vector3): void {
+  /** Apaga los bloques lejanos; `reach` es la parte de la distancia normal a la que se ven. */
+  public update(viewer: Vector3, reach: number): void {
     for (const { mesh, x, z, viewDistance } of this.chunks) {
       const distance = Math.hypot(viewer.x - x, viewer.z - z) - CHUNK_SIZE * 0.7;
-      mesh.setEnabled(distance < viewDistance);
+      mesh.setEnabled(distance < viewDistance * reach);
     }
   }
 
@@ -185,7 +186,7 @@ export class Vegetation {
     }
   }
 
-  private buildChunks(material: StandardMaterial): void {
+  private buildChunks({ foliage, rock }: { foliage: Material; rock: Material }): void {
     const templates = createTemplates(this.scene);
     for (const template of Object.values(templates)) template.setEnabled(false);
     for (const [key, { type, matrices, tints }] of this.batches) {
@@ -193,7 +194,7 @@ export class Vegetation {
       // Las instancias guardan sus matrices en la geometría, así que no puede ser compartida.
       mesh.makeGeometryUnique();
       mesh.setEnabled(true);
-      mesh.material = material;
+      mesh.material = type === "boulder" || type === "slab" ? rock : foliage;
       mesh.isPickable = false;
       mesh.receiveShadows = STYLES[type].castsShadow === false;
       const buffer = new Float32Array(matrices.length * 16);
@@ -222,7 +223,7 @@ const PALE_BARK = new Color3(0.72, 0.6, 0.5);
 
 /** Copa redondeada de caras planas. */
 function createCanopy(scene: Scene, x: number, y: number, z: number, radius: number, flatten: number, color: Color3): Mesh {
-  const mesh = createRock(scene, "canopy", x * 3 + z + radius, color, 2);
+  const mesh = createRock(scene, "canopy", x * 3 + z + radius, color, 2, [0.45, 1]);
   mesh.scaling.set(radius, radius * flatten, radius);
   mesh.position.set(x, y, z);
   return mesh;
@@ -297,7 +298,7 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
       cone.convertToFlatShadedMesh();
       cone.position.y = y + height / 2 - 0.8;
       cone.rotation.y = index * 0.5;
-      return paint(cone, needle.scale(0.92 + index * 0.08), 0.4);
+      return paint(cone, needle.scale(0.92 + index * 0.08), 0.4, [0.2 + index * 0.15, 0.4 + index * 0.18]);
     }),
   ]);
 
@@ -309,7 +310,7 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
       const blade = MeshBuilder.CreateBox("frond", { width: 0.75, height: 0.07, depth: 3.4 }, scene);
       blade.position.set(2.6 + Math.sin(angle) * 1.5, 6.6, Math.cos(angle) * 1.5);
       blade.rotation.set(0.42, angle, 0);
-      return paint(blade, frond.scale(index % 2 ? 1 : 0.86), 0.2);
+      return paint(blade, frond.scale(index % 2 ? 1 : 0.86), 0.2, [1, 1]);
     }),
   ]);
 
@@ -325,7 +326,7 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
   ]);
 
   const bigFlower = mergePainted("bigFlower", [
-    createLimb(scene, new Vector3(0, -0.2, 0), new Vector3(0.15, 1.9, 0), 0.09, 0.06, new Color3(0.3, 0.62, 0.3), 5),
+    createLimb(scene, new Vector3(0, -0.2, 0), new Vector3(0.15, 1.9, 0), 0.09, 0.06, new Color3(0.3, 0.62, 0.3), 5, [0, 0.8]),
     ...Array.from({ length: 6 }, (_, index) => {
       const angle = (index / 6) * Math.PI * 2;
       const petalMesh = createCanopy(scene, 0.15 + Math.cos(angle) * 0.52, 1.95, Math.sin(angle) * 0.52, 0.4, 0.3, new Color3(1, 0.42, 0.45));
@@ -359,7 +360,7 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
     const mesh = MeshBuilder.CreateCylinder("blade", { height, diameterBottom: 0.16, diameterTop: 0, tessellation: 3 }, scene);
     mesh.position.set(Math.cos(angle) * 0.18, height / 2, Math.sin(angle) * 0.18);
     mesh.rotation.set(Math.sin(angle) * lean, 0, -Math.cos(angle) * lean);
-    return paint(mesh, color, 0.5);
+    return paint(mesh, color, 0.5, [0, 1]);
   };
   const grassColor = new Color3(0.5, 0.82, 0.3);
   const grass = mergePainted(
@@ -375,7 +376,7 @@ function createTemplates(scene: Scene): Record<PlantType, Mesh> {
     ].map(([x, y, z, r, g, b]) => {
       const head = MeshBuilder.CreatePolyhedron("head", { type: 1, size: 0.09 }, scene);
       head.position.set(x, y, z);
-      return paint(head, new Color3(r, g, b), 0.1);
+      return paint(head, new Color3(r, g, b), 0.1, [0.75, 0.9]);
     }),
   ]);
 

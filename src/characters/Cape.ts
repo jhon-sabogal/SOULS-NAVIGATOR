@@ -1,6 +1,6 @@
 import { Color3, Mesh, type Scene, StandardMaterial, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
 import { damp } from "@/core/MathUtils";
-import type { KnightRig } from "./KnightRig";
+import type { HumanoidRig } from "./HumanoidRig";
 
 interface CapeShape {
   /** Media anchura en los hombros y abajo, en fracciones de la altura. */
@@ -10,14 +10,18 @@ interface CapeShape {
   /** Separación por detrás del torso. */
   back: number;
   color: Color3;
+  /** Ribete de abajo; si se omite, los bajos están hechos jirones. */
+  hem?: Color3;
 }
 
 const COLUMNS = 7;
 const ROWS = 7;
-/** Largo de cada tira: los bajos están hechos jirones. */
+/** Dónde queda cada fila de una capa con ribete, de 0 a 1: dos casi juntas separan los colores. */
+const HEMMED_ROWS = [0, 0.24, 0.48, 0.72, 0.93, 0.935, 1];
+/** Largo de cada tira de una capa hecha jirones. */
 const TATTERS = [0.82, 1, 0.7, 0.94, 0.62, 1, 0.86];
 
-/** Capa rota que cuelga de los hombros y se agita con el movimiento. */
+/** Capa que cuelga de los hombros y se agita con el movimiento. */
 export class Cape {
   public readonly mesh: Mesh;
   private readonly positions = new Float32Array(COLUMNS * ROWS * 3);
@@ -29,14 +33,15 @@ export class Cape {
   constructor(
     name: string,
     scene: Scene,
-    private readonly rig: KnightRig,
+    private readonly rig: HumanoidRig,
     private readonly shape: CapeShape,
   ) {
     const colors: number[] = [];
     for (let row = 0; row < ROWS; row++) {
       for (let column = 0; column < COLUMNS; column++) {
         const shade = (0.62 + 0.38 * (1 - row / (ROWS - 1))) * (column % 2 ? 0.86 : 1);
-        colors.push(shade, shade, shade, 1);
+        const { r, g, b } = shape.hem && row >= ROWS - 2 ? shape.hem : shape.color.scale(shade);
+        colors.push(r, g, b, 1);
         if (row === ROWS - 1 || column === COLUMNS - 1) continue;
         const index = row * COLUMNS + column;
         this.indices.push(index, index + 1, index + COLUMNS, index + 1, index + COLUMNS + 1, index + COLUMNS);
@@ -53,7 +58,6 @@ export class Cape {
     this.mesh.isPickable = false;
     this.mesh.alwaysSelectAsActiveMesh = true;
     const material = new StandardMaterial(`${name}Mat`, scene);
-    material.diffuseColor = shape.color;
     material.specularColor = Color3.Black();
     material.backFaceCulling = false;
     material.twoSidedLighting = true;
@@ -70,8 +74,7 @@ export class Cape {
 
     const { torso } = this.rig.bones;
     const { shoulderHeight } = this.rig.proportions;
-    const { width, bottomWidth, length, back } = this.shape;
-    const segment = (length * height) / (ROWS - 1);
+    const { width, bottomWidth, length, back, hem } = this.shape;
     const point = new Vector3();
     for (let column = 0; column < COLUMNS; column++) {
       const side = (column / (COLUMNS - 1)) * 2 - 1;
@@ -80,9 +83,10 @@ export class Cape {
       point.addInPlace(torso.position);
       for (let row = 0; row < ROWS; row++) {
         if (row > 0) {
-          const depth = row / (ROWS - 1);
-          const wave = Math.sin(this.time * 2.6 - row * 0.85 + column * 0.7) * (0.05 + 0.1 * depth);
-          const step = segment * (row > ROWS - 3 ? TATTERS[column] : 1);
+          const depth = hem ? HEMMED_ROWS[row] : row / (ROWS - 1);
+          const above = hem ? HEMMED_ROWS[row - 1] : (row - 1) / (ROWS - 1);
+          const wave = Math.sin(this.time * 2.6 - depth * 5.1 + column * 0.7) * (0.05 + 0.1 * depth);
+          const step = (depth - above) * length * height * (row > ROWS - 3 && !hem ? TATTERS[column] : 1);
           const x = this.wind.x * depth + wave * 0.5 + (side * (bottomWidth - width)) / length;
           const z = -0.12 + this.wind.z * (0.4 + depth) + wave;
           const scale = step / Math.hypot(x, 1, z);

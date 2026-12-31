@@ -1,6 +1,7 @@
 import type { PlayerStats } from "@/player/PlayerStats";
 import type { SaveManager } from "@/systems/SaveManager";
-import type { AttributeType, Position } from "@/types";
+import type { AttributeType, Position, SaveData } from "@/types";
+import { computeStats, createEmptyPoints } from "./Attributes";
 import { DeathSystem } from "./DeathSystem";
 import { ExperienceSystem } from "./ExperienceSystem";
 import { LevelSystem } from "./LevelSystem";
@@ -27,7 +28,23 @@ export class ProgressionSystem {
   /** Recupera la partida guardada; devuelve false si no había ninguna. */
   public async load(): Promise<boolean> {
     const data = await this.saves.load();
-    if (!data) return false;
+    if (data) this.restore(data);
+    return data !== null;
+  }
+
+  /** Empieza desde cero y sustituye a la partida guardada. */
+  public startOver(): void {
+    this.restore({
+      experience: 0,
+      attributes: createEmptyPoints(),
+      droppedExperience: null,
+      checkpointId: null,
+      defeatedBosses: [],
+    });
+    this.save();
+  }
+
+  private restore(data: Omit<SaveData, "version" | "updatedAt">): void {
     this.experience.set(data.experience);
     this.levels.set(data.attributes);
     this.death.set(data.droppedExperience);
@@ -36,7 +53,6 @@ export class ProgressionSystem {
     for (const id of data.defeatedBosses) this.conquered.add(id);
     this.applyStats();
     this.stats.reset();
-    return true;
   }
 
   public gain(amount: number): void {
@@ -58,12 +74,12 @@ export class ProgressionSystem {
     );
   }
 
-  /** Sube un nivel mejorando la estadística elegida; devuelve false si no se puede. */
+  /** Sube un nivel mejorando el atributo elegido; devuelve false si no se puede. */
   public upgrade(attribute: AttributeType): boolean {
     if (!this.canUpgrade(attribute) || !this.experience.trySpend(this.levels.nextLevelCost)) {
       return false;
     }
-    this.levels.raise(attribute);
+    this.levels.set(this.levels.getRaised(attribute));
     this.applyStats();
     this.save();
     return true;
@@ -88,7 +104,7 @@ export class ProgressionSystem {
   public save(): void {
     this.saves
       .save({
-        version: 3,
+        version: 4,
         experience: this.experience.current,
         attributes: { ...this.levels.attributes },
         droppedExperience: this.death.dropped,
@@ -100,7 +116,6 @@ export class ProgressionSystem {
   }
 
   private applyStats(): void {
-    this.stats.health.setMax(this.levels.getStatMax("health"));
-    this.stats.stamina.setMax(this.levels.getStatMax("stamina"));
+    this.stats.apply(computeStats(this.levels.attributes));
   }
 }

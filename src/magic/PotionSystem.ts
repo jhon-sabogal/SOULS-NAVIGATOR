@@ -13,7 +13,6 @@ export const DRINK_POTION: AttackDefinition = {
   range: 0,
   arcDegrees: 0,
   usesPotion: true,
-  animation: "drink",
   isParryable: true,
 };
 

@@ -2,7 +2,8 @@ export type WeaponType = "greatsword" | "rapier" | "wand";
 
 export type SpellType = "projectile" | "fire" | "electricity" | "heal";
 
-export type GameState = "menu" | "playing" | "paused" | "dead";
+/** `paused` detiene el mundo; en `resting`, `dead` y `victory` sigue vivo, pero sin control del jugador. */
+export type GameState = "menu" | "playing" | "paused" | "resting" | "dead" | "victory";
 
 export interface DamageInfo {
   amount: number;
@@ -13,9 +14,9 @@ export interface DamageInfo {
   knockback?: number;
 }
 
-export type AttributeType = "health" | "stamina";
+export type AttributeType = "health" | "stamina" | "strength" | "dexterity" | "magic" | "defense";
 
-/** Puntos de mejora invertidos en cada estadística. */
+/** Puntos de mejora invertidos en cada atributo. */
 export type AttributePoints = Record<AttributeType, number>;
 
 export interface Position {
@@ -31,7 +32,7 @@ export interface DroppedExperience {
 
 export interface SaveData {
   /** Aumentar si cambia el formato, para poder convertir partidas antiguas. */
-  version: 3;
+  version: 4;
   experience: number;
   attributes: AttributePoints;
   droppedExperience: DroppedExperience | null;

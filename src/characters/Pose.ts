@@ -1,8 +1,8 @@
 /**
- * Postura completa de un caballero. Los ángulos van en grados y las posiciones, en fracciones de su
+ * Postura completa de un personaje. Los ángulos van en grados y las posiciones, en fracciones de su
  * altura, para que las dos escalas se escriban igual. +Z es hacia delante y +X, su derecha.
  */
-export interface KnightPose {
+export interface Pose {
   /** Desplazamiento de la cadera respecto a estar de pie. */
   hipX: number;
   hipY: number;
@@ -44,7 +44,7 @@ export type Ease = "smooth" | "in" | "out" | "linear";
 export interface ClipKey {
   /** En los golpes, de 0 a 1 es la preparación, de 1 a 2 el golpe y de 2 a 3 la recuperación. */
   at: number;
-  pose: KnightPose;
+  pose: Pose;
   ease: Ease;
 }
 
@@ -58,7 +58,7 @@ const POSE_KEYS = [
   "hipX", "hipY", "hipZ", "lean", "twist", "tilt", "headPitch", "headYaw", "armYaw", "reach", "gripY",
   "bladeYaw", "bladePitch", "bladeRoll", "twoHanded", "offX", "offY", "offZ", "footLX", "footLZ",
   "footLY", "footRX", "footRZ", "footRY", "spin",
-] as const satisfies readonly (keyof KnightPose)[];
+] as const satisfies readonly (keyof Pose)[];
 
 const EASES: Record<Ease, (t: number) => number> = {
   smooth: (t) => t * t * (3 - 2 * t),
@@ -68,12 +68,12 @@ const EASES: Record<Ease, (t: number) => number> = {
 };
 
 /** Mezcla dos posturas y deja el resultado en `target`. */
-export function blendPose(from: KnightPose, to: KnightPose, t: number, target: KnightPose): void {
+export function blendPose(from: Pose, to: Pose, t: number, target: Pose): void {
   for (const key of POSE_KEYS) target[key] = from[key] + (to[key] - from[key]) * t;
 }
 
 /** Postura de un clip en el instante `at`; `start` es la que tenía al empezar. */
-export function sampleClip(keys: readonly ClipKey[], start: KnightPose, at: number, target: KnightPose): void {
+export function sampleClip(keys: readonly ClipKey[], start: Pose, at: number, target: Pose): void {
   let previous = start;
   let previousAt = 0;
   for (const { at: keyAt, pose, ease } of keys) {
@@ -88,8 +88,8 @@ export function sampleClip(keys: readonly ClipKey[], start: KnightPose, at: numb
 }
 
 /** Crea fotogramas clave que solo indican lo que cambia respecto a una postura base. */
-export function createKeyBuilder(base: KnightPose) {
-  return (at: number, ease: Ease, changes: Partial<KnightPose>): ClipKey => ({
+export function createKeyBuilder(base: Pose) {
+  return (at: number, ease: Ease, changes: Partial<Pose>): ClipKey => ({
     at,
     ease,
     pose: { ...base, ...changes },

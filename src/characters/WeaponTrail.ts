@@ -1,7 +1,18 @@
-import { Color3, Constants, Mesh, type Scene, StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { type Color3, Mesh, type Scene, type StandardMaterial, type TransformNode, Vector3, VertexBuffer, VertexData } from "@babylonjs/core";
+import { createLightMaterial } from "./Materials";
 
 const SAMPLES = 22;
 const LIFE_SECONDS = 0.17;
+
+/** Lo que deja la estela: un tramo de un hueso, a lo largo de uno de sus ejes. */
+export interface TrailSource {
+  node: TransformNode;
+  /** Principio y final de la hoja, en metros. */
+  from: number;
+  to: number;
+  /** +Z si se omite, como las armas. */
+  axis?: Vector3;
+}
 
 interface Sample {
   base: Vector3;
@@ -10,7 +21,7 @@ interface Sample {
 }
 
 /** Estela que deja la hoja al golpear: dibuja la trayectoria del ataque. */
-export class SwordTrail {
+export class WeaponTrail {
   private readonly mesh: Mesh;
   private readonly material: StandardMaterial;
   private readonly positions = new Float32Array(SAMPLES * 6);
@@ -20,8 +31,8 @@ export class SwordTrail {
   constructor(
     name: string,
     scene: Scene,
-    private readonly sword: TransformNode,
-    private readonly blade: { from: number; to: number },
+    /** Se puede cambiar cuando no está dibujando. */
+    public source: TrailSource | null = null,
   ) {
     const indices: number[] = [];
     for (let i = 0; i < SAMPLES - 1; i++) {
@@ -46,16 +57,21 @@ export class SwordTrail {
     await this.material.forceCompilationAsync(this.mesh);
   }
 
+  public get isVisible(): boolean {
+    return this.samples.length > 0;
+  }
+
   /** `color` es null si la hoja no está cortando. */
   public update(dt: number, color: Color3 | null): void {
     for (const sample of this.samples) sample.age += dt;
     this.samples = this.samples.filter(({ age }) => age < LIFE_SECONDS).slice(0, SAMPLES - 1);
-    if (color) {
+    if (color && this.source) {
       this.material.emissiveColor.copyFrom(color);
-      const matrix = this.sword.computeWorldMatrix(true);
+      const { node, from, to, axis = Vector3.LeftHandedForwardReadOnly } = this.source;
+      const matrix = node.computeWorldMatrix(true);
       this.samples.unshift({
-        base: Vector3.TransformCoordinates(new Vector3(0, 0, this.blade.from + (this.blade.to - this.blade.from) * 0.35), matrix),
-        tip: Vector3.TransformCoordinates(new Vector3(0, 0, this.blade.to), matrix),
+        base: Vector3.TransformCoordinates(axis.scale(from + (to - from) * 0.35), matrix),
+        tip: Vector3.TransformCoordinates(axis.scale(to), matrix),
         age: 0,
       });
     }
@@ -75,17 +91,4 @@ export class SwordTrail {
     this.samples = [];
     this.mesh.setEnabled(false);
   }
-}
-
-/** Material que solo suma luz, visible por las dos caras. */
-export function createLightMaterial(name: string, scene: Scene): StandardMaterial {
-  const material = new StandardMaterial(name, scene);
-  material.diffuseColor = Color3.Black();
-  material.specularColor = Color3.Black();
-  material.disableLighting = true;
-  material.backFaceCulling = false;
-  material.fogEnabled = false;
-  material.alphaMode = Constants.ALPHA_ADD;
-  material.disableDepthWrite = true;
-  return material;
 }

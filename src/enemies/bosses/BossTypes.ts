@@ -1,6 +1,6 @@
+import type { Pose, StrikeClip } from "@/characters/Pose";
 import type { AttackDefinition } from "@/combat/AttackTypes";
 import type { SectorId } from "@/world/island/IslandLayout";
-import type { KnightPose, StrikeClip } from "./KnightPose";
 import type { KnightStates } from "./KnightStates";
 
 export type BossId = "swiftKnight" | "colossalKnight";
@@ -80,7 +80,7 @@ export interface BossDefinition {
   radius: number;
   isMassive: boolean;
   /** Posturas de guardia de cada fase. */
-  stances: Record<BossPhase, KnightPose>;
+  stances: Record<BossPhase, Pose>;
   states: KnightStates;
   movement: {
     walkSpeed: number;

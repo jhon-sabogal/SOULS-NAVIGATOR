@@ -76,6 +76,11 @@ export class BossSystem {
     position.z = boss.home.z + (dz / distance) * limit;
   }
 
+  /** Que ningún jefe caiga encima del jugador: taparía justo el momento de la victoria. */
+  public clearCorpses(position: Vector3, dt: number): void {
+    for (const boss of this.bosses) boss.pushFromCorpse(position, dt);
+  }
+
   /** Jefe vencido cuya arma, clavada en la arena, está al alcance: se le puede volver a desafiar. */
   public getChallenge(position: Vector3): Boss | null {
     const { challengeReach } = GameConfig.boss;
@@ -91,6 +96,15 @@ export class BossSystem {
     for (const boss of this.bosses) {
       boss.isConquered = ids.has(boss.id);
       boss.reset();
+    }
+  }
+
+  /** Oculta a los jefes y su niebla mientras se está en el menú principal. */
+  public hide(): void {
+    for (const { boss, fog } of this.encounters) {
+      boss.reset();
+      boss.body.setEnabled(false);
+      fog.update(10, false);
     }
   }
 
